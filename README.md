@@ -9,11 +9,13 @@ A simple, offline notes app for how-tos and knowledge. Every note is a plain Mar
 | macOS, Apple Silicon | [NellyNotes_0.49_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_macOS_AppleSilicon.dmg) |
 | macOS, Intel | [NellyNotes_0.49_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_macOS_Intel.dmg) |
 | Windows 10/11, 64-bit | [NellyNotes_0.49_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_Windows_x64-setup.exe) |
+| Linux x86-64 | [NellyNotes_0.49_Linux_x64.AppImage](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_Linux_x64.AppImage) |
 
 The apps are not notarised or code-signed by a registered developer.
 
 - **macOS:** drag NellyNotes to Applications and open it once. Then allow it under *System Settings → Privacy & Security → Open Anyway*. If macOS still refuses, run `xattr -cr /Applications/NellyNotes.app`.
 - **Windows:** in the SmartScreen dialog choose *More info → Run anyway*.
+- **Linux:** built on Debian 13; it needs an equally recent distribution and FUSE 2 (`libfuse2t64`). Run `chmod +x NellyNotes_0.49_Linux_x64.AppImage`, then start it.
 
 ## Screenshots
 
