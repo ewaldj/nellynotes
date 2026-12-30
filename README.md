@@ -85,3 +85,53 @@ Tests: `npm test` and `cargo test --manifest-path src-tauri/Cargo.toml`.
 ## License
 
 [GPL-3.0](LICENSE) · Ewald Jeitler · [jeitler.cc](https://www.jeitler.cc)
+
+## Build the Linux AppImage yourself
+
+Tested on Debian 13 (trixie), x86-64. The AppImage runs on the distribution you build it on and on newer ones.
+
+**1. Packages** (on Ubuntu 22.04 use `libfuse2` instead of `libfuse2t64`)
+
+```bash
+sudo apt update && sudo apt install -y curl git wget file build-essential libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libfuse2t64 xdg-utils
+```
+
+**2. Node.js 22** (with [nvm](https://github.com/nvm-sh/nvm))
+
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+```
+
+```bash
+source ~/.nvm/nvm.sh && nvm install 22
+```
+
+**3. Rust** (with [rustup](https://rustup.rs))
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+```
+
+```bash
+source ~/.cargo/env
+```
+
+**4. Build**
+
+```bash
+git clone https://github.com/ewaldj/nellynotes.git && cd nellynotes
+```
+
+```bash
+npm ci && NO_STRIP=true npm run tauri build -- --bundles appimage
+```
+
+`NO_STRIP=true` avoids a failure of the AppImage tooling on recent distributions.
+
+**5. Run**
+
+```bash
+chmod +x src-tauri/target/release/bundle/appimage/*.AppImage && ./src-tauri/target/release/bundle/appimage/*.AppImage
+```
+
+`AT-SPI` / `atk-bridge` warnings in the terminal are harmless. `NO_AT_BRIDGE=1` hides them (this turns off screen reader support).
