@@ -6,9 +6,9 @@ A simple, offline notes app for how-tos and knowledge. Every note is a plain Mar
 
 | System | File |
 |---|---|
-| macOS, Apple Silicon | [NellyNotes_0.49_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynodes/releases/download/v0.49/NellyNotes_0.49_macOS_AppleSilicon.dmg) |
-| macOS, Intel | [NellyNotes_0.49_macOS_Intel.dmg](https://github.com/ewaldj/nellynodes/releases/download/v0.49/NellyNotes_0.49_macOS_Intel.dmg) |
-| Windows 10/11, 64-bit | [NellyNotes_0.49_Windows_x64-setup.exe](https://github.com/ewaldj/nellynodes/releases/download/v0.49/NellyNotes_0.49_Windows_x64-setup.exe) |
+| macOS, Apple Silicon | [NellyNotes_0.49_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_macOS_AppleSilicon.dmg) |
+| macOS, Intel | [NellyNotes_0.49_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_macOS_Intel.dmg) |
+| Windows 10/11, 64-bit | [NellyNotes_0.49_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_Windows_x64-setup.exe) |
 
 The apps are not notarised or code-signed by a registered developer.
 
