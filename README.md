@@ -15,6 +15,14 @@ The apps are not notarised or code-signed by a registered developer.
 - **macOS:** drag NellyNotes to Applications and open it once. Then allow it under *System Settings → Privacy & Security → Open Anyway*. If macOS still refuses, run `xattr -cr /Applications/NellyNotes.app`.
 - **Windows:** in the SmartScreen dialog choose *More info → Run anyway*.
 
+## Screenshots
+
+All data shown is made up.
+
+![A how-to with network diagram, address table and router configuration](docs/screenshot-light.png)
+
+![Cisco configuration with highlighting and a rollout checklist in dark mode](docs/screenshot-dark.png)
+
 ## Features
 
 - Visual editor and Markdown source view: formatting, lists, tables, code blocks (with Cisco config highlighting), images and attachments
