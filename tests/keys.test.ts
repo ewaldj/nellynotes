@@ -13,12 +13,8 @@ afterEach(() => open.splice(0).forEach((e) => e.destroy()));
 /** `|` markiert die Schreibmarke, `[` `]` eine Auswahl. */
 function code(marked: string) {
   const text = marked.replace(/[|[\]]/g, "");
-<<<<<<< Updated upstream
-  const editor = new Editor({ extensions: baseExtensions() });
-=======
   // jsdom kennt keine Maße: das Nachscrollen zur Schreibmarke entfällt.
   const editor = new Editor({ extensions: baseExtensions(), editorProps: { handleScrollToSelection: () => true } });
->>>>>>> Stashed changes
   open.push(editor);
   editor.commands.setContent({ type: "doc", content: [{ type: "codeBlock", content: text ? [{ type: "text", text }] : [] }] });
   const at = (c: string) => marked.indexOf(c) + 1;
