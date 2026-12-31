@@ -2,14 +2,14 @@
 
 A simple, offline notes app for how-tos and knowledge. Every note is a plain Markdown file in a folder of your choice. No account, no cloud, no database.
 
-## Download (version 0.49)
+## Download (version 0.50)
 
 | System | File |
 |---|---|
-| macOS, Apple Silicon | [NellyNotes_0.49_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_macOS_AppleSilicon.dmg) |
-| macOS, Intel | [NellyNotes_0.49_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_macOS_Intel.dmg) |
-| Windows 10/11, 64-bit | [NellyNotes_0.49_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_Windows_x64-setup.exe) |
-| Linux x86-64 | [NellyNotes_0.49_Linux_x64.AppImage](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_Linux_x64.AppImage) |
+| macOS, Apple Silicon | [NellyNotes_0.50_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.50/NellyNotes_0.50_macOS_AppleSilicon.dmg) |
+| macOS, Intel | [NellyNotes_0.50_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.50/NellyNotes_0.50_macOS_Intel.dmg) |
+| Windows 10/11, 64-bit | [NellyNotes_0.50_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.50/NellyNotes_0.50_Windows_x64-setup.exe) |
+| Linux x86-64 (version 0.49) | [NellyNotes_0.49_Linux_x64.AppImage](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_Linux_x64.AppImage) |
 
 The apps are not notarised or code-signed by a registered developer.
 
@@ -28,6 +28,7 @@ All data shown is made up.
 ## Features
 
 - Visual editor and Markdown source view: formatting, lists, tables, code blocks (with Cisco config highlighting), images and attachments
+- Sort each folder your way: manual drag and drop, name A–Z or Z–A, last modified, recently used
 - Folders, tags, colours, favourites, archive, trash, version history, links between notes (`[[Title]]`), templates
 - Full-text search, command palette (⌘K / Ctrl+K), dark mode
 - Import: ZIP, OneNote, Evernote, Word, HTML, PDF

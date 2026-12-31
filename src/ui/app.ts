@@ -1,5 +1,6 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 // Hauptansicht: Navigation, Notizliste, Editor.
+import { reorder, sortNotes, type SortMode } from "../core/sort";
 import { locale, t, translateError } from "../i18n";
 import type { Editor } from "@tiptap/core";
 import { api, type Entry, type Hit, type Listing, type Meta, type TrashItem } from "../core/api";
@@ -235,16 +236,18 @@ export async function startApp(rootElement: HTMLElement) {
     const sorted = (l: Entry[]) => [...l].sort((a, b) =>
       settings.sort === "name" ? a.title.localeCompare(b.title, locale, { numeric: true }) : b.modified - a.modified);
     const pinned = (l: Entry[]) => sorted(l).sort((a, b) => Number(meta.favorites.includes(b.path)) - Number(meta.favorites.includes(a.path)));
+    const inOwnOrder = (folder: string) =>
+      sortNotes(all.filter((n) => dirOf(n.path) === folder), sortMode(folder), meta.order?.[folder] ?? [], meta.favorites, locale, meta.recent);
     switch (view.kind) {
       case "favorites":
         return sorted(all.filter((n) => meta.favorites.includes(n.path)));
       case "recent":
-        return meta.recent.flatMap((p) => all.filter((n) => n.path === p));
+        return meta.recent.slice(0, 20).flatMap((p) => all.filter((n) => n.path === p));
       case "archive":
         return sorted(all.filter(archived));
       case "root":
       case "folder":
-        return folderGroups().flatMap((folder) => pinned(all.filter((n) => dirOf(n.path) === folder)));
+        return folderGroups().flatMap(inOwnOrder);
       case "tag": {
         const tag = view.tag.toLowerCase();
         return sorted(all.filter((n) => n.tags.some((t) => t.toLowerCase() === tag)));
@@ -252,6 +255,50 @@ export async function startApp(rootElement: HTMLElement) {
       default:
         return pinned(all.filter((n) => !archived(n)));
     }
+  }
+
+  // ---------------------------------------------------------- Sortierung je Ordner
+
+  const sortMode = (folder: string): SortMode => meta.sort?.[folder] ?? (settings.sort === "name" ? "asc" : "date");
+  const SORTS: [SortMode, string][] = [["manual", t("Eigene Reihenfolge")], ["asc", t("Name (A–Z)")], ["desc", t("Name (Z–A)")], ["date", t("Zuletzt geändert")], ["used", t("Zuletzt verwendet")]];
+  const orderOf = (folder: string) =>
+    sortNotes(listing.notes.filter((n) => dirOf(n.path) === folder), sortMode(folder), meta.order?.[folder] ?? [], meta.favorites, locale, meta.recent).map((n) => n.path);
+
+  async function setSort(folder: string, mode: SortMode, order?: string[]) {
+    // Wer auf eigene Reihenfolge wechselt, beginnt mit der gerade sichtbaren.
+    if (mode === "manual") meta.order = { ...meta.order, [folder]: order ?? (sortMode(folder) === "manual" ? orderOf(folder) : meta.order?.[folder] ?? orderOf(folder)) };
+    meta.sort = { ...meta.sort, [folder]: mode };
+    renderList();
+    await saveMeta();
+  }
+
+  const sortMenu = (folder: string): MenuItem[] => [
+    { label: t("Sortierung"), caption: true },
+    ...SORTS.map(([mode, label]) => ({ label: `${sortMode(folder) === mode ? "✓" : "\u2003"} ${label}`, run: () => attempt(() => setSort(folder, mode)) })),
+  ];
+
+  /** Die gerade gezogenen Notizen; "dragover" darf die Daten selbst nicht lesen. */
+  let dragged: string[] = [];
+
+  /** Ziehen innerhalb eines Ordners legt die Reihenfolge von Hand fest. */
+  function reorderTarget(el: HTMLElement, path: string) {
+    const folder = dirOf(path);
+    const accepts = () => !hits && (view.kind === "folder" || view.kind === "root") && dragged.length > 0 && !dragged.includes(path) && dragged.every((p) => dirOf(p) === folder);
+    const below = (e: DragEvent) => e.clientY > el.getBoundingClientRect().top + el.offsetHeight / 2;
+    const unmark = () => el.classList.remove("drop-before", "drop-after");
+    el.addEventListener("dragover", (e) => {
+      if (!accepts()) return;
+      e.preventDefault();
+      unmark();
+      el.classList.add(below(e) ? "drop-after" : "drop-before");
+    });
+    el.addEventListener("dragleave", unmark);
+    el.addEventListener("drop", (e) => {
+      unmark();
+      if (!accepts()) return;
+      e.preventDefault();
+      attempt(() => setSort(folder, "manual", reorder(orderOf(folder), dragged, path, below(e))));
+    });
   }
 
   // ---------------------------------------------------------- Anzeige
@@ -509,7 +556,9 @@ export async function startApp(rootElement: HTMLElement) {
       anchor = next;
       if (selected.size) clearSelection();
       anchor = next;
-      await openNote(next);
+      // Sonst rückt die Notiz beim Blättern nach oben, und die Pfeiltaste springt zurück.
+      const reorders = (view.kind === "folder" || view.kind === "root") && !hits && sortMode(dirOf(next)) === "used";
+      await openNote(next, !reorders);
     }
     focusNote(next);
   }
@@ -557,7 +606,11 @@ export async function startApp(rootElement: HTMLElement) {
       },
       "data-path": n.path,
       // Eine markierte Notiz zieht die ganze Auswahl mit.
-      ondragstart: (e: DragEvent) => e.dataTransfer!.setData("text/x-note", selected.has(n.path) ? [...selected].join("\n") : n.path),
+      ondragstart: (e: DragEvent) => {
+        dragged = selected.has(n.path) ? [...selected] : [n.path];
+        e.dataTransfer!.setData("text/x-note", dragged.join("\n"));
+      },
+      ondragend: () => (dragged = []),
     },
       h("div", { class: "note-marks" }, markBars(n.path)[0]),
       h("strong", {}, (meta.favorites.includes(n.path) ? "★ " : "") + n.title),
@@ -569,6 +622,7 @@ export async function startApp(rootElement: HTMLElement) {
       el.classList.add("marked");
       el.style.setProperty("--mark", color.value);
     }
+    reorderTarget(el, n.path);
     return el;
   }
 
@@ -579,6 +633,12 @@ export async function startApp(rootElement: HTMLElement) {
     scope.hidden = !scopable();
     scopeLabel.textContent = t("Nur in „{0}“ suchen", folderTitle);
     listTitle.textContent = hits ? t("{0} Treffer", hits.length) : view.kind === "folder" ? baseName(view.path) : view.kind === "tag" ? `# ${view.tag}` : titles[view.kind];
+    if (!hits && (view.kind === "folder" || view.kind === "root")) {
+      const folder = view.kind === "folder" ? view.path : "";
+      const button = h("button", { type: "button", class: "sort-head", title: t("Sortierung wählen") }, `${listTitle.textContent} ▾`);
+      button.onclick = () => menuBelow(button, sortMenu(folder));
+      listTitle.replaceChildren(button);
+    }
 
     if (!hits && view.kind === "trash") {
       list.replaceChildren(...trashed.map((item) =>
@@ -618,11 +678,13 @@ export async function startApp(rootElement: HTMLElement) {
     else if (groups.length && dirOf(notes[0].path) !== groups[0]) list.prepend(h("p", { class: "hint" }, t("Keine Notizen direkt in diesem Ordner.")));
   }
 
-  /** Trennlinie mit dem Namen des Unterordners; ein Klick öffnet ihn. */
+  /** Trennlinie mit dem Namen des Unterordners; ein Klick bietet Sortierung und Öffnen an. */
   function groupHead(folder: string, own: string) {
     const name = folder.slice(own ? own.length + 1 : 0).replaceAll("/", " / ");
-    return h("button", { class: "group-head", title: t("Diesen Ordner öffnen"), onclick: () => setView({ kind: "folder", path: folder }) },
-      folderIcon(COLORS[meta.colors[folder]]), h("span", { class: "label" }, name));
+    const head = h("button", { class: "group-head", title: t("Sortierung wählen") },
+      folderIcon(COLORS[meta.colors[folder]]), h("span", { class: "label" }, `${name} ▾`));
+    head.onclick = () => menuBelow(head, [{ label: t("Diesen Ordner öffnen"), run: () => setView({ kind: "folder", path: folder }) }, ...sortMenu(folder)]);
+    return head;
   }
 
   /**
@@ -686,15 +748,18 @@ export async function startApp(rootElement: HTMLElement) {
 
   // ---------------------------------------------------------- Aktionen
 
-  async function openNote(path: string) {
+  /** "used" merkt die Notiz als zuletzt verwendet vor. */
+  async function openNote(path: string, used = true) {
     await attempt(async () => {
       if (path !== session.path) {
         autosave.cancel();
         find.close();
         await session.open(path);
         page.parentElement!.scrollTop = 0;
-        meta.recent = [path, ...meta.recent.filter((p) => p !== path)].slice(0, 20);
-        await saveMeta();
+        if (used) {
+          meta.recent = [path, ...meta.recent.filter((p) => p !== path)].slice(0, 500);
+          await saveMeta();
+        }
       }
       await refresh();
     });
@@ -830,6 +895,8 @@ export async function startApp(rootElement: HTMLElement) {
     meta.favorites = meta.favorites.map(map);
     meta.recent = meta.recent.map(map);
     meta.colors = Object.fromEntries(Object.entries(meta.colors).map(([p, color]) => [map(p), color]));
+    if (meta.sort) meta.sort = Object.fromEntries(Object.entries(meta.sort).map(([p, mode]) => [map(p), mode]));
+    if (meta.order) meta.order = Object.fromEntries(Object.entries(meta.order).map(([p, paths]) => [map(p), paths.map(map)]));
     // Nur oberste Ordner können neben dem Hauptordner stehen.
     meta.mains = meta.mains.map(map).filter((p) => !p.includes("/"));
     if (meta.newFolder) meta.newFolder = map(meta.newFolder);
@@ -918,6 +985,7 @@ export async function startApp(rootElement: HTMLElement) {
           await api.trash(path);
           meta.colors = Object.fromEntries(Object.entries(meta.colors).filter(([p]) => !inFolder(p, path)));
           meta.mains = meta.mains.filter((p) => p !== path);
+          for (const byFolder of [meta.sort, meta.order]) for (const p of Object.keys(byFolder ?? {})) if (inFolder(p, path)) delete byFolder![p];
           await saveMeta();
           setView({ kind: "all" });
         }),

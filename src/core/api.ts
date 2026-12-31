@@ -1,4 +1,5 @@
 // Einzige Schnittstelle zwischen Oberfläche und Rust.
+import type { SortMode } from "./sort";
 import { translateError } from "../i18n";
 import { convertFileSrc, invoke as call, type InvokeArgs, type InvokeOptions } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -29,6 +30,10 @@ export interface Encrypted { backup: string; files: number; other: number }
 export interface Meta { favorites: string[]; recent: string[]; colors: Record<string, string>;
   /** Oberste Ordner, die neben dem Hauptordner stehen statt darunter. */
   mains: string[];
+  /** Sortierung je Ordner; ohne Angabe gilt die Einstellung. */
+  sort?: Record<string, SortMode>;
+  /** Eigene Reihenfolge je Ordner (Pfade der Notizen). */
+  order?: Record<string, string[]>;
   /** Eigener Name des Hauptordners. */
   rootName?: string;
   /** Der Hauptordner wurde gelöscht; er erscheint nur wieder, wenn Notizen direkt darin liegen. */
