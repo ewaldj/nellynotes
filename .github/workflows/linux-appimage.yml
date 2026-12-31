@@ -6,6 +6,9 @@ on:
       tag:
         description: Release tag to build and attach the AppImage to
         required: true
+      ref:
+        description: Branch or tag to build from, if not the release tag
+        required: false
 
 jobs:
   build:
@@ -15,6 +18,7 @@ jobs:
     env:
       CI: "true"
       TAG: ${{ inputs.tag }}
+      REF: ${{ inputs.ref || inputs.tag }}
       APPIMAGE_EXTRACT_AND_RUN: "1"
       DEBIAN_FRONTEND: noninteractive
     steps:
@@ -22,7 +26,7 @@ jobs:
           apt-get update
           apt-get install -y ca-certificates curl git wget file build-essential libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 xdg-utils xvfb xauth
       # This repository uses SHA-256 object names, which actions/checkout cannot fetch here.
-      - run: git clone --depth 1 --branch "$TAG" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: git clone --depth 1 --branch "$REF" "https://github.com/$GITHUB_REPOSITORY" .
       - uses: actions/setup-node@v4
         with:
           node-version: 22
