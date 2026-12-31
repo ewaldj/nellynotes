@@ -30,6 +30,8 @@ export interface Encrypted { backup: string; files: number; other: number }
 export interface Meta { favorites: string[]; recent: string[]; colors: Record<string, string>;
   /** Oberste Ordner, die neben dem Hauptordner stehen statt darunter. */
   mains: string[];
+  /** Zugeklappte Ordner. */
+  collapsed?: string[];
   /** Sortierung je Ordner; ohne Angabe gilt die Einstellung. */
   sort?: Record<string, SortMode>;
   /** Eigene Reihenfolge je Ordner (Pfade der Notizen). */
@@ -110,6 +112,10 @@ export interface Api {
   onAbout(handler: () => void): void;
   assetUrl(root: string, path: string, encrypted: boolean): string;
   onChange(handler: () => void): void;
+  /** Von der Browser-Erweiterung abgelegte Seiten. */
+  clips(): Promise<string[]>;
+  clipRead(name: string): Promise<Uint8Array>;
+  clipDone(name: string): Promise<void>;
   onClose(handler: () => Promise<void>): void;
 }
 
@@ -180,6 +186,9 @@ const tauri: Api = {
   // Verschlüsselte Bilder kommen entschlüsselt über das eigene "note:"-Protokoll.
   assetUrl: (root, path, encrypted) => (encrypted ? convertFileSrc(path, "note") : convertFileSrc(`${root}/${path}`)),
   onChange: (handler) => void listen("vault-changed", handler),
+  clips: () => invoke<string[]>("clips"),
+  clipRead: async (name) => new Uint8Array(await invoke<ArrayBuffer>("clip_read", { name })),
+  clipDone: (name) => invoke("clip_done", { name }),
   onClose: (handler) =>
     void getCurrentWindow().onCloseRequested(async () => {
       // Bei einem Fehler bleibt das Fenster offen, damit nichts verloren geht.

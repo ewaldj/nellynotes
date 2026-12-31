@@ -176,7 +176,10 @@ pre[data-raw] { border: 1px dashed var(--line); color: var(--muted); font-size: 
 .ProseMirror li[data-checked="true"] > div > p { color: var(--muted); text-decoration: line-through; }
 .tableWrapper { overflow-x: auto; }
 .ProseMirror table { border-collapse: collapse; width: 100%; table-layout: auto; }
-.ProseMirror td, .ProseMirror th { border: 1px solid var(--line); padding: 4px 9px; vertical-align: top; position: relative; overflow-wrap: anywhere; }
+.ProseMirror td, .ProseMirror th { border: 1px solid var(--line); padding: 4px 9px; vertical-align: top; position: relative; overflow-wrap: break-word; }
+/* Spalten richten sich nach ganzen Wörtern; nur Adressen dürfen überall umbrechen. Zu breite Tabellen lassen sich schieben. */
+.ProseMirror td a, .ProseMirror th a { overflow-wrap: anywhere; }
+.ProseMirror td code, .ProseMirror th code { white-space: nowrap; }
 .ProseMirror th { background: var(--code); text-align: left; }
 .ProseMirror td p, .ProseMirror th p { margin: 0; }
 .column-resize-handle { position: absolute; top: 0; bottom: -1px; right: -2px; width: 4px; background: var(--accent); pointer-events: none; }

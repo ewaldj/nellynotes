@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 import { Editor } from "@tiptap/core";
 import { AllSelection, TextSelection } from "@tiptap/pm/state";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { toggleCodeBlock } from "../src/editor/codeblock";
 import { loadMarkdown, saveMarkdown } from "../src/markdown/convert";
 import { baseExtensions } from "../src/markdown/schema";
 
+const editors: Editor[] = [];
+afterEach(() => editors.splice(0).forEach((e) => e.destroy()));
+
 function open(md: string) {
   const editor = new Editor({ extensions: baseExtensions() });
+  editors.push(editor);
   const { doc, ctx } = loadMarkdown(md, editor.schema);
   editor.commands.setContent(doc.toJSON());
   return { editor, markdown: () => saveMarkdown(editor.state.doc, ctx) };

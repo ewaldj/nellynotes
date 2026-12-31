@@ -6,7 +6,7 @@ import { isExternal } from "../core/paths";
 export type LoadFile = (src: string) => Promise<string | null>;
 
 const CSS = `body{font:16px/1.6 system-ui,sans-serif;max-width:46em;margin:2em auto;padding:0 1em;color:#1c1c1e}
-img{max-width:100%}img[align=left]{float:left;max-width:60%;margin:0 1.2em .6em 0}img[align=right]{float:right;max-width:60%;margin:0 0 .6em 1.2em}img[align=center]{display:block;margin:.6em auto}h1,h2,hr,table,pre{clear:both}table{border-collapse:collapse;width:100%;table-layout:auto}td,th{border:1px solid #bbb;padding:4px 8px;vertical-align:top;overflow-wrap:anywhere}
+img{max-width:100%}img[align=left]{float:left;max-width:60%;margin:0 1.2em .6em 0}img[align=right]{float:right;max-width:60%;margin:0 0 .6em 1.2em}img[align=center]{display:block;margin:.6em auto}h1,h2,hr,table,pre{clear:both}table{border-collapse:collapse;width:100%;table-layout:auto}td,th{border:1px solid #bbb;padding:4px 8px;vertical-align:top;overflow-wrap:break-word}td a,th a{overflow-wrap:anywhere}
 pre{background:#f4f4f6;padding:12px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}code{font-family:ui-monospace,monospace}
 blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1em;color:#555}
 ul[data-type=taskList]{list-style:none;padding-left:0}ul[data-type=taskList] li{display:flex;gap:.5em}

@@ -6,8 +6,9 @@ import { Placeholder } from "@tiptap/extensions";
 import { EditorState } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { SizedImage, baseExtensions, lowlight } from "../markdown/schema";
-import { h, toast } from "../ui/dom";
-import { toggleCodeBlock } from "./codeblock";
+import { h, isMac, toast } from "../ui/dom";
+import { indentCode, newCodeLine, toggleCodeBlock } from "./codeblock";
+import { macKeys } from "./keys";
 import { findExtension } from "./find";
 
 export interface EditorHost {
@@ -72,7 +73,13 @@ const LANGUAGES = ["bash", "c", "cpp", "csharp", "css", "diff", "go", "ini", "ja
 
 const Code = CodeBlockLowlight.extend({
   addKeyboardShortcuts() {
-    return { ...this.parent?.(), "Mod-Alt-c": () => toggleCodeBlock(this.editor) };
+    return {
+      ...this.parent?.(),
+      "Mod-Alt-c": () => toggleCodeBlock(this.editor),
+      Tab: () => indentCode(this.editor, false),
+      "Shift-Tab": () => indentCode(this.editor, true),
+      Enter: () => newCodeLine(this.editor),
+    };
   },
   addNodeView() {
     return ({ node, getPos, editor }) => {
@@ -117,6 +124,7 @@ export function createEditor(element: HTMLElement, host: EditorHost, editable = 
       ...baseExtensions({ image: Picture(host), code: Code }),
       Placeholder.configure({ placeholder: t("Einfach losschreiben …") }),
       findExtension,
+      ...(isMac ? [macKeys] : []),
     ],
     editorProps: {
       attributes: { "aria-label": t("Notiztext"), role: "textbox", "aria-multiline": "true" },

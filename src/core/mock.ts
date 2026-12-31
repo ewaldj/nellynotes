@@ -164,6 +164,9 @@ export const mock: Api = {
       input.click();
     }),
   onChange: () => {},
+  clips: async () => [],
+  clipRead: async () => new Uint8Array(),
+  clipDone: async () => {},
   onClose: () => {},
   setMenuLanguage: async () => {},
   onAbout: () => {},

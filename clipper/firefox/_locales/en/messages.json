@@ -1,0 +1,26 @@
+{
+  "description": {
+    "message": "Clip a selection, a part of a page or a whole page into NellyNotes."
+  },
+  "selection": {
+    "message": "Clip selection"
+  },
+  "pick": {
+    "message": "Pick an area"
+  },
+  "page": {
+    "message": "Clip whole page"
+  },
+  "hint": {
+    "message": "Click to clip · ↑ larger · ↓ smaller · Esc cancel"
+  },
+  "saved": {
+    "message": "Sent to NellyNotes"
+  },
+  "nothing": {
+    "message": "Nothing is selected"
+  },
+  "failed": {
+    "message": "This page cannot be clipped"
+  }
+}

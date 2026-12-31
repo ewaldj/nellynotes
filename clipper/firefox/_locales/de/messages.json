@@ -1,0 +1,26 @@
+{
+  "description": {
+    "message": "Markierung, Seitenbereich oder ganze Seite in NellyNotes übernehmen."
+  },
+  "selection": {
+    "message": "Markierung übernehmen"
+  },
+  "pick": {
+    "message": "Bereich wählen"
+  },
+  "page": {
+    "message": "Ganze Seite übernehmen"
+  },
+  "hint": {
+    "message": "Klick übernimmt · ↑ größer · ↓ kleiner · Esc bricht ab"
+  },
+  "saved": {
+    "message": "An NellyNotes übergeben"
+  },
+  "nothing": {
+    "message": "Nichts markiert"
+  },
+  "failed": {
+    "message": "Diese Seite lässt sich nicht übernehmen"
+  }
+}

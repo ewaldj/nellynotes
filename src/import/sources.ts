@@ -239,6 +239,15 @@ export function oneNoteNotes(pages: OneNotePage[]): ImportNote[] {
   });
 }
 
+/** Ein Ausschnitt aus der Browser-Erweiterung; null, solange die Datei noch geschrieben wird. */
+export async function readClip(bytes: Uint8Array): Promise<ImportNote | null> {
+  if (!decodeText(bytes).trimEnd().endsWith("</html>")) return null;
+  const [note] = await htmlFile("Web-Clip.html", bytes, async () => null);
+  // Die Zwischendatei selbst gehört nicht in die Notiz.
+  delete note.original;
+  return note;
+}
+
 export async function readSource(file: string, bytes: Uint8Array, sibling: ReadSibling): Promise<ImportNote[]> {
   const ext = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
   if (ext === "enex") return enexFile(bytes);

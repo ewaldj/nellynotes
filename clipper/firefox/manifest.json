@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "NellyNotes Web Clipper",
+  "version": "1.0",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "icons": { "128": "icon.png" },
+  "permissions": ["activeTab", "downloads", "contextMenus", "<all_urls>"],
+  "browser_action": { "default_icon": "icon.png", "default_title": "NellyNotes", "default_popup": "popup.html" },
+  "background": { "scripts": ["background.js"] },
+  "browser_specific_settings": {
+    "gecko": { "id": "clipper@nellynotes", "data_collection_permissions": { "required": ["none"] } }
+  }
+}

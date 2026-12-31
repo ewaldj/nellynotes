@@ -38,7 +38,7 @@ const COLORS: Record<string, { name: string; value: string }> = {
   purple: { name: t("Violett"), value: "#9b5de5" },
 };
 
-type View = { kind: "all" | "root" | "favorites" | "recent" | "tasks" | "archive" | "trash" } | { kind: "folder"; path: string } | { kind: "tag"; tag: string };
+type View = { kind: "all" | "root" | "favorites" | "tasks" | "archive" | "trash" } | { kind: "folder"; path: string } | { kind: "tag"; tag: string };
 const ARCHIVE = "Archiv";
 const TEMPLATE_DIR = "Vorlagen";
 const PAGE = 150;
@@ -210,7 +210,10 @@ export async function startApp(rootElement: HTMLElement) {
     render();
   }
 
-  const saveMeta = () => api.setMeta(meta).catch(report);
+  const saveMeta = () => {
+    meta.collapsed = [...collapsed];
+    return api.setMeta(meta).catch(report);
+  };
   const rootName = () => meta.rootName || t("Hauptordner");
   const rootShown = () => !meta.rootGone || listing.notes.some((n) => !dirOf(n.path));
   /** Was zum Hauptordner gehört: seine Notizen und die Ordner darunter. */
@@ -235,34 +238,40 @@ export async function startApp(rootElement: HTMLElement) {
     const all = listing.notes;
     const sorted = (l: Entry[]) => [...l].sort((a, b) =>
       settings.sort === "name" ? a.title.localeCompare(b.title, locale, { numeric: true }) : b.modified - a.modified);
-    const pinned = (l: Entry[]) => sorted(l).sort((a, b) => Number(meta.favorites.includes(b.path)) - Number(meta.favorites.includes(a.path)));
-    const inOwnOrder = (folder: string) =>
-      sortNotes(all.filter((n) => dirOf(n.path) === folder), sortMode(folder), meta.order?.[folder] ?? [], meta.favorites, locale, meta.recent);
     switch (view.kind) {
       case "favorites":
-        return sorted(all.filter((n) => meta.favorites.includes(n.path)));
-      case "recent":
-        return meta.recent.slice(0, 20).flatMap((p) => all.filter((n) => n.path === p));
+        return listed("/favorites");
       case "archive":
         return sorted(all.filter(archived));
       case "root":
       case "folder":
-        return folderGroups().flatMap(inOwnOrder);
+        return folderGroups().flatMap(listed);
       case "tag": {
         const tag = view.tag.toLowerCase();
         return sorted(all.filter((n) => n.tags.some((t) => t.toLowerCase() === tag)));
       }
       default:
-        return pinned(all.filter((n) => !archived(n)));
+        return listed("/all");
     }
   }
 
   // ---------------------------------------------------------- Sortierung je Ordner
 
-  const sortMode = (folder: string): SortMode => meta.sort?.[folder] ?? (settings.sort === "name" ? "asc" : "date");
+  // Sortiert wird je Liste: ein Ordner (sein Pfad), „Alle Notizen“ oder „Favoriten“. Ordnerpfade beginnen nie mit "/".
+  const keyOf = (path: string) => (view.kind === "all" ? "/all" : view.kind === "favorites" ? "/favorites" : dirOf(path));
+  const sortable = () => !hits && ["all", "favorites", "folder", "root"].includes(view.kind);
+  const sortMode = (key: string): SortMode => meta.sort?.[key] ?? (key === "/all" ? "used" : settings.sort === "name" ? "asc" : "date");
   const SORTS: [SortMode, string][] = [["manual", t("Eigene Reihenfolge")], ["asc", t("Name (A–Z)")], ["desc", t("Name (Z–A)")], ["date", t("Zuletzt geändert")], ["used", t("Zuletzt verwendet")]];
-  const orderOf = (folder: string) =>
-    sortNotes(listing.notes.filter((n) => dirOf(n.path) === folder), sortMode(folder), meta.order?.[folder] ?? [], meta.favorites, locale, meta.recent).map((n) => n.path);
+  const members = (key: string) => listing.notes.filter((n) =>
+    key === "/all" ? !archived(n) : key === "/favorites" ? meta.favorites.includes(n.path) : dirOf(n.path) === key);
+  /** Die Notizen einer Liste in ihrer Reihenfolge. */
+  const listed = (key: string) => {
+    const mode = sortMode(key);
+    // „Alle Notizen“ nach Verwendung ist ein reiner Verlauf; Favoriten werden dort nicht vorgezogen.
+    const pinned = key === "/all" && mode === "used" ? [] : meta.favorites;
+    return sortNotes(members(key), mode, meta.order?.[key] ?? [], pinned, locale, meta.recent);
+  };
+  const orderOf = (key: string) => listed(key).map((n) => n.path);
 
   async function setSort(folder: string, mode: SortMode, order?: string[]) {
     // Wer auf eigene Reihenfolge wechselt, beginnt mit der gerade sichtbaren.
@@ -282,8 +291,8 @@ export async function startApp(rootElement: HTMLElement) {
 
   /** Ziehen innerhalb eines Ordners legt die Reihenfolge von Hand fest. */
   function reorderTarget(el: HTMLElement, path: string) {
-    const folder = dirOf(path);
-    const accepts = () => !hits && (view.kind === "folder" || view.kind === "root") && dragged.length > 0 && !dragged.includes(path) && dragged.every((p) => dirOf(p) === folder);
+    const key = keyOf(path);
+    const accepts = () => sortable() && dragged.length > 0 && !dragged.includes(path) && dragged.every((p) => keyOf(p) === key);
     const below = (e: DragEvent) => e.clientY > el.getBoundingClientRect().top + el.offsetHeight / 2;
     const unmark = () => el.classList.remove("drop-before", "drop-after");
     el.addEventListener("dragover", (e) => {
@@ -297,7 +306,7 @@ export async function startApp(rootElement: HTMLElement) {
       unmark();
       if (!accepts()) return;
       e.preventDefault();
-      attempt(() => setSort(folder, "manual", reorder(orderOf(folder), dragged, path, below(e))));
+      attempt(() => setSort(key, "manual", reorder(orderOf(key), dragged, path, below(e))));
     });
   }
 
@@ -353,7 +362,8 @@ export async function startApp(rootElement: HTMLElement) {
 
   let rootOpen = !localStorage.getItem("ordner-zu");
 
-  const count = (n: number) => h("span", { class: "nav-count" }, String(n));
+  /** Mit Unterordnern steht die Summe samt diesen in Klammern davor. */
+  const count = (own: number, total?: number) => h("span", { class: "nav-count" }, total === undefined ? String(own) : `(${total}) ${own}`);
 
   function renderNav() {
     nav.classList.remove("moving");
@@ -369,6 +379,7 @@ export async function startApp(rootElement: HTMLElement) {
             e.stopPropagation();
             collapsed.has(f) ? collapsed.delete(f) : collapsed.add(f);
             renderNav();
+            void saveMeta();
           },
         }, hasChildren ? chevron(!collapsed.has(f)) : "");
         // Oberste Ordner stehen auf derselben Ebene wie der Hauptordner.
@@ -376,7 +387,7 @@ export async function startApp(rootElement: HTMLElement) {
         const el = navItem(baseName(f), { kind: "folder", path: f }, f.split("/").length - (isMain(f) ? 1 : 0), { twisty, drop: f, context: () => folderMenu(f) });
         twisty.after(folderIcon(COLORS[meta.colors[f]]));
         el.classList.add("folder-item");
-        el.lastChild!.replaceWith(h("span", { class: "label" }, baseName(f)), count(listing.notes.filter((n) => dirOf(n.path) === f).length));
+        el.lastChild!.replaceWith(h("span", { class: "label" }, baseName(f)), count(listing.notes.filter((n) => dirOf(n.path) === f).length, hasChildren ? listing.notes.filter((n) => inFolder(n.path, f)).length : undefined));
         if (meta.mains.includes(f)) el.classList.add("main-folder");
         el.draggable = true;
         el.addEventListener("dragstart", (e) => {
@@ -399,7 +410,6 @@ export async function startApp(rootElement: HTMLElement) {
     nav.replaceChildren(...[
       allNotes,
       !settings.hidden.includes("favorites") && navItem(t("★ Favoriten"), { kind: "favorites" }),
-      !settings.hidden.includes("recent") && navItem(t("Zuletzt verwendet"), { kind: "recent" }),
       !settings.hidden.includes("tasks") && navItem(t("Aufgaben{0}", overdue ? t(" ({0} fällig)", overdue) : ""), { kind: "tasks" }),
       ...(rootShown() ? [rootHead()] : [
         h("div", { class: "nav-head" }, h("span", {}, t("Ordner")),
@@ -451,7 +461,8 @@ export async function startApp(rootElement: HTMLElement) {
         },
       }, chevron(rootOpen)),
       h("button", { class: "nav-title", title: t("Notizen in „{0}“ anzeigen", rootName()), onclick: () => setView({ kind: "root" }), oncontextmenu: (e: MouseEvent) => (e.preventDefault(), menu(e.clientX, e.clientY, rootMenu())) },
-        folderIcon(COLORS[meta.colors[""]]), label, count(listing.notes.filter((n) => !dirOf(n.path)).length)),
+        folderIcon(COLORS[meta.colors[""]]), label, count(listing.notes.filter((n) => !dirOf(n.path)).length,
+          listing.folders.some(belowRoot) ? listing.notes.filter((n) => belowRoot(n.path)).length : undefined)),
       h("button", {
         class: "add", title: t("Neuer Ordner"), "aria-label": t("Neuer Ordner"),
         onclick: (e: Event) => menuBelow(e.currentTarget as Element, [
@@ -557,7 +568,7 @@ export async function startApp(rootElement: HTMLElement) {
       if (selected.size) clearSelection();
       anchor = next;
       // Sonst rückt die Notiz beim Blättern nach oben, und die Pfeiltaste springt zurück.
-      const reorders = (view.kind === "folder" || view.kind === "root") && !hits && sortMode(dirOf(next)) === "used";
+      const reorders = sortable() && sortMode(keyOf(next)) === "used";
       await openNote(next, !reorders);
     }
     focusNote(next);
@@ -628,15 +639,15 @@ export async function startApp(rootElement: HTMLElement) {
 
   function renderList() {
     selectionChanged();
-    const titles = { all: t("Alle Notizen"), root: rootName(), favorites: t("Favoriten"), recent: t("Zuletzt verwendet"), tasks: t("Aufgaben"), archive: t("Archiv"), trash: t("Papierkorb") };
+    const titles = { all: t("Alle Notizen"), root: rootName(), favorites: t("Favoriten"), tasks: t("Aufgaben"), archive: t("Archiv"), trash: t("Papierkorb") };
     const folderTitle = view.kind === "folder" ? baseName(view.path) : view.kind === "archive" ? t("Archiv") : rootName();
     scope.hidden = !scopable();
     scopeLabel.textContent = t("Nur in „{0}“ suchen", folderTitle);
     listTitle.textContent = hits ? t("{0} Treffer", hits.length) : view.kind === "folder" ? baseName(view.path) : view.kind === "tag" ? `# ${view.tag}` : titles[view.kind];
-    if (!hits && (view.kind === "folder" || view.kind === "root")) {
-      const folder = view.kind === "folder" ? view.path : "";
+    if (sortable()) {
+      const key = view.kind === "folder" ? view.path : view.kind === "root" ? "" : keyOf("");
       const button = h("button", { type: "button", class: "sort-head", title: t("Sortierung wählen") }, `${listTitle.textContent} ▾`);
-      button.onclick = () => menuBelow(button, sortMenu(folder));
+      button.onclick = () => menuBelow(button, sortMenu(key));
       listTitle.replaceChildren(button);
     }
 
@@ -892,6 +903,9 @@ export async function startApp(rootElement: HTMLElement) {
 
   function replacePaths(from: string, to: string) {
     const map = (p: string) => (inFolder(p, from) ? to + p.slice(from.length) : p);
+    const closed = [...collapsed].map(map);
+    collapsed.clear();
+    for (const folder of closed) collapsed.add(folder);
     meta.favorites = meta.favorites.map(map);
     meta.recent = meta.recent.map(map);
     meta.colors = Object.fromEntries(Object.entries(meta.colors).map(([p, color]) => [map(p), color]));
@@ -955,6 +969,7 @@ export async function startApp(rootElement: HTMLElement) {
     const to = await relocateFolder(path, parent, baseName(path));
     if (view.kind === "folder" && inFolder(view.path, path)) view = { kind: "folder", path: to + view.path.slice(path.length) };
     collapsed.delete(parent);
+    await saveMeta();
     await refresh();
     toast(parent ? t("„{0}“ nach „{1}“ verschoben", baseName(path), parent) : t("„{0}“ ist jetzt in „{1}“", baseName(path), rootName()));
   }
@@ -1520,6 +1535,47 @@ export async function startApp(rootElement: HTMLElement) {
     });
   }
 
+  // ---------------------------------------------------------- Web-Clips
+
+  const CLIP_FOLDER = "Web-Clips";
+  const brokenClips = new Set<string>();
+  let clipping = false;
+
+  async function takeClips() {
+    if (!ready || !settings.webClipper || clipping) return;
+    clipping = true;
+    try {
+      const names = (await api.clips()).filter((n) => !brokenClips.has(n));
+      if (!names.length) return;
+      const [{ readClip }, { toMarkdown }] = await Promise.all([import("../import/sources"), import("../import/convert")]);
+      for (const name of names) {
+        let path = "";
+        try {
+          const note = await readClip(await api.clipRead(name));
+          if (!note) continue;
+          const folder = listing.folders.includes(CLIP_FOLDER) ? CLIP_FOLDER : await api.createFolder("", CLIP_FOLDER);
+          path = await api.create(folder, note.title, "");
+          const empty = await api.read(path);
+          await api.save(path, await toMarkdown(note, editor.schema, (r) => api.attach(path, r.name, r.bytes)), empty.hash);
+          await api.clipDone(name);
+          meta.recent = [path, ...meta.recent].slice(0, 500);
+          await saveMeta();
+          await refresh();
+          toast(t("Web-Clip übernommen: {0}", titleOf(path)));
+        } catch (e) {
+          // Die Datei bleibt liegen; bis zum nächsten Start kein neuer Versuch.
+          brokenClips.add(name);
+          if (path) await api.trash(path).catch(() => {});
+          report(e);
+        }
+      }
+    } catch (e) {
+      report(e);
+    } finally {
+      clipping = false;
+    }
+  }
+
   // ---------------------------------------------------------- Export und Druck
 
   const imageLoader = (path: string) => async (src: string) => {
@@ -1723,7 +1779,7 @@ export async function startApp(rootElement: HTMLElement) {
 
   // ---------------------------------------------------------- Einstellungen, Palette, Tasten
 
-  const settings = { theme: "system", zoom: 100, uiScale: 100, hidden: [] as string[], spellcheck: true, font: "system", iconColor: "", toolbarHidden: [] as string[], textWidth: 0, lockMinutes: 15, sort: "date", compact: false, sidebar: true, column: true, listWidth: 0, sidebarWidth: 0, ...JSON.parse(localStorage.getItem("ui") ?? "{}") };
+  const settings = { theme: "system", zoom: 100, uiScale: 100, hidden: [] as string[], spellcheck: true, font: "system", iconColor: "", toolbarHidden: [] as string[], textWidth: 0, lockMinutes: 15, sort: "date", compact: false, sidebar: true, column: true, listWidth: 0, sidebarWidth: 0, webClipper: false, ...JSON.parse(localStorage.getItem("ui") ?? "{}") };
   let windowTheme = "";
   let iconColor: string | null = null; // beim Start immer setzen
   function applySettings() {
@@ -2004,7 +2060,8 @@ export async function startApp(rootElement: HTMLElement) {
   }
 
   addEventListener("keydown", (e) => {
-    if (!(e.metaKey || e.ctrlKey) || document.querySelector("dialog[open]")) return;
+    // Am Mac nur ⌘: die Ctrl-Tasten gehören dort dem Schreiben.
+    if (!(isMac ? e.metaKey : e.metaKey || e.ctrlKey) || document.querySelector("dialog[open]")) return;
     const key = e.key.toLowerCase();
     const code = e.code;
     let run: (() => unknown) | null = null;
@@ -2061,7 +2118,7 @@ export async function startApp(rootElement: HTMLElement) {
   });
   list.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && selected.size) return clearSelection();
-    if (e.key.toLowerCase() === "a" && (e.metaKey || e.ctrlKey)) {
+    if (e.key.toLowerCase() === "a" && (isMac ? e.metaKey : e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       for (const n of visible().slice(0, limit)) selected.add(n.path);
       return renderList();
@@ -2082,6 +2139,8 @@ export async function startApp(rootElement: HTMLElement) {
 
   async function loadVault() {
     meta = { favorites: [], recent: [], colors: {}, mains: [], ...((await api.getMeta()) ?? {}) };
+    collapsed.clear();
+    for (const folder of meta.collapsed ?? []) collapsed.add(folder);
     view = { kind: "all" };
     hits = null;
     search.value = "";
@@ -2109,4 +2168,6 @@ export async function startApp(rootElement: HTMLElement) {
   await loadVault();
   await firstStart();
   addEventListener("blur", () => session.dirty && persist());
+  setInterval(takeClips, 3000);
+  addEventListener("focus", takeClips);
 }

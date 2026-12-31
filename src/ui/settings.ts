@@ -19,6 +19,7 @@ export interface UiSettings {
   compact: boolean;
   /** Automatisch sperren nach so vielen Minuten ohne Eingabe; 0 = nie. */
   lockMinutes: number;
+  webClipper: boolean;
 }
 
 interface Actions {
@@ -46,7 +47,7 @@ type Options = readonly (readonly [string | number, string])[];
 
 /** Prozent; 100 % entspricht 15 px Notiztext. */
 const NOTE_SIZES = [80, 90, 100, 110, 120, 135, 150, 175, 200];
-const MENU_ITEMS = [["favorites", t("Favoriten")], ["recent", t("Zuletzt verwendet")], ["tasks", t("Aufgaben")], ["tags", t("Tags")]];
+const MENU_ITEMS = [["favorites", t("Favoriten")], ["tasks", t("Aufgaben")], ["tags", t("Tags")]];
 const CURRENT = "*";
 
 function select(label: string, options: Options, value: string | number, set: (v: string) => unknown) {
@@ -184,6 +185,9 @@ export function settingsDialog(a: Actions) {
       trash,
       select(t("Alte Versionen je Notiz"), [[10, "10"], [25, "25"], [50, "50"], [100, "100"]], a.meta().versions ?? 50, (v) => a.changeMeta({ versions: Number(v) })),
       note(t("Überzählige Versionen werden entfernt, sobald die Notiz das nächste Mal eine neue bekommt.")),
+      heading("Web-Clipper"),
+      check(t("Web-Clips aus dem Download-Ordner übernehmen"), settings.webClipper, (webClipper) => change({ webClipper })),
+      note(t("Die Firefox-Erweiterung legt Ausschnitte in „Downloads/NellyNotes-Clips“ ab. NellyNotes übernimmt sie in den Ordner „Web-Clips“ und löscht die Datei.")),
     ];
   };
 

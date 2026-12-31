@@ -2,20 +2,23 @@
 
 A simple, offline notes app for how-tos and knowledge. Every note is a plain Markdown file in a folder of your choice. No account, no cloud, no database.
 
-## Download (version 0.50)
+## Download (version 0.55)
 
 | System | File |
 |---|---|
-| macOS, Apple Silicon | [NellyNotes_0.50_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.50/NellyNotes_0.50_macOS_AppleSilicon.dmg) |
-| macOS, Intel | [NellyNotes_0.50_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.50/NellyNotes_0.50_macOS_Intel.dmg) |
-| Windows 10/11, 64-bit | [NellyNotes_0.50_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.50/NellyNotes_0.50_Windows_x64-setup.exe) |
-| Linux x86-64 (version 0.49) | [NellyNotes_0.49_Linux_x64.AppImage](https://github.com/ewaldj/nellynotes/releases/download/v0.49/NellyNotes_0.49_Linux_x64.AppImage) |
+| macOS, Apple Silicon | [NellyNotes_0.55_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.55/NellyNotes_0.55_macOS_AppleSilicon.dmg) |
+| macOS, Intel | [NellyNotes_0.55_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.55/NellyNotes_0.55_macOS_Intel.dmg) |
+| Windows 10/11, 64-bit | [NellyNotes_0.55_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.55/NellyNotes_0.55_Windows_x64-setup.exe) |
+| Linux x86-64 | [NellyNotes_0.55_Linux_x64.AppImage](https://github.com/ewaldj/nellynotes/releases/download/v0.55/NellyNotes_0.55_Linux_x64.AppImage) |
+| Firefox web clipper ([how to install](clipper/README.md)) | [NellyNotes_0.55_WebClipper_Firefox.zip](https://github.com/ewaldj/nellynotes/releases/download/v0.55/NellyNotes_0.55_WebClipper_Firefox.zip) |
+
+**[Keyboard shortcuts](docs/shortcuts.md)**
 
 The apps are not notarised or code-signed by a registered developer.
 
 - **macOS:** drag NellyNotes to Applications and open it once. Then allow it under *System Settings → Privacy & Security → Open Anyway*. If macOS still refuses, run `xattr -cr /Applications/NellyNotes.app`.
 - **Windows:** in the SmartScreen dialog choose *More info → Run anyway*.
-- **Linux:** built on Debian 13; it needs an equally recent distribution and FUSE 2 (`libfuse2t64`). Run `chmod +x NellyNotes_0.49_Linux_x64.AppImage`, then start it.
+- **Linux:** built on Ubuntu 22.04; it needs that or a newer distribution and FUSE 2 (`libfuse2`, on newer systems `libfuse2t64`). Run `chmod +x NellyNotes_0.55_Linux_x64.AppImage`, then start it.
 
 ## Screenshots
 
@@ -28,7 +31,10 @@ All data shown is made up.
 ## Features
 
 - Visual editor and Markdown source view: formatting, lists, tables, code blocks (with Cisco config highlighting), images and attachments
-- Sort each folder your way: manual drag and drop, name A–Z or Z–A, last modified, recently used
+- Sort each folder, all notes and favourites your way: manual drag and drop, name A–Z or Z–A, last modified, recently used
+- Remembers which folders are open; folder counts include subfolders
+- macOS line editing keys (Ctrl+A, E, K, Y …) and indentation in code blocks, see [keyboard shortcuts](docs/shortcuts.md)
+- [Firefox web clipper](clipper/README.md) for a selection, one area or a whole page
 - Folders, tags, colours, favourites, archive, trash, version history, links between notes (`[[Title]]`), templates
 - Full-text search, command palette (⌘K / Ctrl+K), dark mode
 - Import: ZIP, OneNote, Evernote, Word, HTML, PDF

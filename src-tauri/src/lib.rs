@@ -547,6 +547,42 @@ fn import_zip(state: State<AppState>, imports: State<Imports>, index: usize, par
     vault.import_zip(&file, &parent)
 }
 
+/// Ablage der Browser-Erweiterung im Download-Ordner.
+fn clip_dir(app: &AppHandle) -> Result<PathBuf> {
+    Ok(app.path().download_dir().map_err(err)?.join("NellyNotes-Clips"))
+}
+
+/// Nur eine Datei direkt in der Ablage, nie ein Pfad.
+fn clip_file(app: &AppHandle, name: &str) -> Result<PathBuf> {
+    if name.contains(['/', '\\']) || !name.ends_with(".html") {
+        return Err("Ungültiger Name".into());
+    }
+    Ok(clip_dir(app)?.join(name))
+}
+
+#[tauri::command(async)]
+fn clips(app: AppHandle) -> Result<Vec<String>> {
+    let Ok(entries) = fs::read_dir(clip_dir(&app)?) else { return Ok(Vec::new()) };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.metadata().map(|m| m.is_file() && m.len() > 0 && m.len() < 100_000_000).unwrap_or(false))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".html"))
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+#[tauri::command(async)]
+fn clip_read(app: AppHandle, name: String) -> Result<Response> {
+    Ok(Response::new(fs::read(clip_file(&app, &name)?).map_err(err)?))
+}
+
+#[tauri::command]
+fn clip_done(app: AppHandle, name: String) -> Result<()> {
+    fs::remove_file(clip_file(&app, &name)?).map_err(err)
+}
+
 #[tauri::command]
 fn print_window(window: tauri::WebviewWindow) -> Result<()> {
     window.print().map_err(err)
@@ -713,7 +749,10 @@ pub fn run() {
             choose_import,
             import_read,
             import_onenote,
-            import_sibling
+            import_sibling,
+            clips,
+            clip_read,
+            clip_done
         ])
         .run(tauri::generate_context!())
         .expect("Start fehlgeschlagen");

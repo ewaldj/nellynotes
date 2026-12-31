@@ -37,3 +37,57 @@ export function toggleCodeBlock(editor: Editor): boolean {
   editor.view.focus();
   return true;
 }
+
+const INDENT = "  ";
+
+/** Tab und Shift+Tab im Codeblock: rückt alle berührten Zeilen ein oder aus. */
+export function indentCode(editor: Editor, back: boolean): boolean {
+  const { state } = editor;
+  const { $from, $to, empty } = state.selection;
+  if ($from.parent.type.name !== "codeBlock" || !$from.sameParent($to)) return false;
+  if (empty && !back) {
+    editor.view.dispatch(state.tr.insertText(INDENT));
+    return true;
+  }
+  const text = $from.parent.textContent;
+  const start = $from.start();
+  const tr = state.tr;
+  let at = text.lastIndexOf("\n", $from.parentOffset - 1) + 1;
+  if (!$from.parentOffset) at = 0;
+  // Endet die Markierung am Zeilenanfang, bleibt diese Zeile unberührt.
+  const end = empty ? $to.parentOffset : $to.parentOffset - 1;
+  while (at <= end) {
+    const pos = tr.mapping.map(start + at, -1);
+    if (!back) tr.insertText(INDENT, pos);
+    else {
+      const spaces = /^(\t| {0,2})/.exec(text.slice(at))![0].length;
+      if (spaces) tr.delete(pos, pos + spaces);
+    }
+    const next = text.indexOf("\n", at);
+    if (next < 0) break;
+    at = next + 1;
+  }
+  editor.view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
+/** Enter im Codeblock behält die Einrückung; zwei Leerzeilen am Ende führen hinaus. */
+export function newCodeLine(editor: Editor): boolean {
+  const { state } = editor;
+  const { $from, empty, from } = state.selection;
+  if ($from.parent.type.name !== "codeBlock") return false;
+  const text = $from.parent.textContent;
+  const trailing = /\n[ \t]*\n[ \t]*$/.exec(text);
+  if (empty && $from.parentOffset === text.length && trailing) {
+    editor.view.dispatch(state.tr.delete(from - trailing[0].length, from));
+    return editor.commands.exitCode();
+  }
+  const before = text.slice(0, $from.parentOffset);
+  const line = before.slice(before.lastIndexOf("\n") + 1);
+  const indent = /^[ \t]*/.exec(line)![0];
+  const tr = state.tr.insertText("\n" + indent);
+  // Eine Zeile nur aus Leerraum bleibt wirklich leer zurück.
+  if (empty && line && line === indent) tr.delete(from - line.length, from);
+  editor.view.dispatch(tr.scrollIntoView());
+  return true;
+}
