@@ -21,10 +21,13 @@ jobs:
       REF: ${{ inputs.ref || inputs.tag }}
       APPIMAGE_EXTRACT_AND_RUN: "1"
       DEBIAN_FRONTEND: noninteractive
+      # Read by AppImageUpdate, Gear Lever and others to find newer releases.
+      LDAI_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|NellyNotes_*_Linux_x64.AppImage.zsync
+      UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|NellyNotes_*_Linux_x64.AppImage.zsync
     steps:
       - run: |
           apt-get update
-          apt-get install -y ca-certificates curl git wget file build-essential libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 xdg-utils xvfb xauth
+          apt-get install -y ca-certificates curl git wget file build-essential libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 xdg-utils xvfb xauth zsync
       # This repository uses SHA-256 object names, which actions/checkout cannot fetch here.
       - run: git clone --depth 1 --branch "$REF" "https://github.com/$GITHUB_REPOSITORY" .
       - uses: actions/setup-node@v4
@@ -37,6 +40,11 @@ jobs:
       - run: npm run tauri build -- --bundles appimage
       - name: Rename
         run: cp src-tauri/target/release/bundle/appimage/*.AppImage "NellyNotes_${TAG#v}_Linux_x64.AppImage"
+      - name: Update information
+        run: |
+          file="NellyNotes_${TAG#v}_Linux_x64.AppImage"
+          readelf --string-dump=.upd_info "$file" | grep -F "$UPDATE_INFORMATION"
+          zsyncmake -u "$file" -o "$file.zsync" "$file"
       - name: Start test
         run: |
           chmod +x NellyNotes_*.AppImage
@@ -48,7 +56,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: appimage
-          path: NellyNotes_*.AppImage
+          path: NellyNotes_*
 
   release:
     needs: build
@@ -62,4 +70,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" NellyNotes_*.AppImage --clobber -R "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" NellyNotes_* --clobber -R "$GITHUB_REPOSITORY"
