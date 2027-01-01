@@ -7,7 +7,11 @@ import { indentCode, newCodeLine } from "../src/editor/codeblock";
 import { kill, killed, moveToLine, sourceKill, sourceYank, yank } from "../src/editor/keys";
 import { baseExtensions } from "../src/markdown/schema";
 
-const open: Editor[] = [];
+// jsdom kennt keine Maße; beide Editoren messen sonst auch noch nach dem Testende.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+
+const open: { destroy(): void }[] = [];
 afterEach(() => open.splice(0).forEach((e) => e.destroy()));
 
 /** `|` markiert die Schreibmarke, `[` `]` eine Auswahl. */
@@ -91,6 +95,7 @@ describe("Einrücken und Enter", () => {
 describe("Zeilentasten im Quelltext", () => {
   it("löscht und fügt zeilenweise wieder ein", () => {
     const view = new EditorView({ state: EditorState.create({ doc: "eins zwei\ndrei", selection: { anchor: 5 } }) });
+    open.push(view);
     sourceKill(view, "toEnd");
     sourceKill(view, "toEnd");
     expect(view.state.doc.toString()).toBe("eins drei");
