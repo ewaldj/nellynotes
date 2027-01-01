@@ -503,6 +503,7 @@ export const ERRORS: [string, string][] = [
   ["Dieses Format kann nicht entpackt werden.", "This format cannot be extracted."],
   ["Das Archiv ist beschädigt.", "The archive is damaged."],
   ["Das Archiv konnte nicht entpackt werden (beschädigt oder passwortgeschützt).", "The archive could not be extracted (damaged or password-protected)."],
+  ["Zum Entpacken von RAR und 7z wird unter Linux das Paket libarchive-tools benötigt.", "Extracting RAR and 7z on Linux needs the libarchive-tools package."],
   ["Anhänge können nicht zu Notizen werden.", "Attachments cannot become notes."],
   ["Die Farbe konnte nicht dauerhaft am Programm gespeichert werden.", "The colour could not be saved permanently to the app."],
   ["Die Datei ist keine Sicherung dieser App.", "The file is not a backup of this app."],

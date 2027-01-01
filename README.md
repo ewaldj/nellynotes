@@ -18,7 +18,7 @@ The apps are not notarised or code-signed by a registered developer.
 
 - **macOS:** drag NellyNotes to Applications and open it once. Then allow it under *System Settings → Privacy & Security → Open Anyway*. If macOS still refuses, run `xattr -cr /Applications/NellyNotes.app`.
 - **Windows:** in the SmartScreen dialog choose *More info → Run anyway*.
-- **Linux:** built on Ubuntu 22.04; it needs that or a newer distribution and FUSE 2 (`libfuse2`, on newer systems `libfuse2t64`). Run `chmod +x NellyNotes_0.57_Linux_x64.AppImage`, then start it.
+- **Linux:** built on Ubuntu 22.04; it needs that or a newer distribution and FUSE 2 (`libfuse2`, on newer systems `libfuse2t64`). Run `chmod +x NellyNotes_0.57_Linux_x64.AppImage`, then start it. To extract RAR or 7z attachments, install `libarchive-tools`.
 
 ## Screenshots
 

@@ -82,6 +82,32 @@ fn unpacker() -> Command {
     return Command::new(if Path::new("/usr/bin/bsdtar").exists() { "/usr/bin/bsdtar" } else { "/usr/bin/tar" });
 }
 
+/// Linux ohne bsdtar: GNU tar liest kein ZIP, RAR oder 7z.
+fn only_gnu_tar() -> bool {
+    cfg!(not(any(target_os = "macos", target_os = "windows"))) && !Path::new("/usr/bin/bsdtar").exists()
+}
+
+/// Entpackt ein ZIP ohne fremdes Werkzeug. Pfade nach außen und Verknüpfungen werden ausgelassen.
+fn unzip(archive: &Path, target: &Path) -> Result<()> {
+    let mut zip = zip::ZipArchive::new(fs::File::open(archive).map_err(err)?).map_err(err)?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(err)?;
+        let Some(path) = entry.enclosed_name() else { continue };
+        if entry.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
+            continue;
+        }
+        let path = target.join(path);
+        if entry.is_dir() {
+            fs::create_dir_all(&path).map_err(err)?;
+            continue;
+        }
+        fs::create_dir_all(path.parent().ok_or("Ungültiger Pfad")?).map_err(err)?;
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(err)?;
+        std::io::copy(&mut entry, &mut file).map_err(err)?;
+    }
+    Ok(())
+}
+
 /// Entpackt `archive` (Anzeigename `name`) in einen neuen Eintrag unter `parent` und liefert ihn.
 pub fn extract(archive: &Path, name: &str, parent: &Path) -> Result<PathBuf> {
     let lower = name.to_lowercase();
@@ -97,9 +123,17 @@ pub fn extract(archive: &Path, name: &str, parent: &Path) -> Result<PathBuf> {
         output.persist_noclobber(&target).map_err(err)?;
         return Ok(target);
     }
+    if only_gnu_tar() && [".rar", ".7z"].contains(ending) {
+        return Err("Zum Entpacken von RAR und 7z wird unter Linux das Paket libarchive-tools benötigt.".into());
+    }
     fs::create_dir(&target).map_err(err)?;
-    let done = unpacker().arg("-xf").arg(archive).arg("-C").arg(&target).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-    if !done.map(|s| s.success()).unwrap_or(false) {
+    let done = if only_gnu_tar() && *ending == ".zip" {
+        unzip(archive, &target).is_ok()
+    } else {
+        let status = unpacker().arg("-xf").arg(archive).arg("-C").arg(&target).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        status.map(|s| s.success()).unwrap_or(false)
+    };
+    if !done {
         // Nur der eben angelegte Ordner wird wieder entfernt.
         let _ = fs::remove_dir_all(&target);
         return Err("Das Archiv konnte nicht entpackt werden (beschädigt oder passwortgeschützt).".into());
@@ -136,6 +170,18 @@ mod tests {
         let second = extract(&archive, "b.zip", &out).unwrap();
         assert_ne!(first, second);
         assert_eq!(fs::read(first.join("ok.txt")).unwrap(), b"x");
+    }
+
+    #[test]
+    fn built_in_unzip_stays_inside_the_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("ziel");
+        fs::create_dir(&out).unwrap();
+        let archive = dir.path().join("a.zip");
+        zip_with(&archive, &["sub/ok.txt", "../raus.txt"]);
+        unzip(&archive, &out).unwrap();
+        assert_eq!(fs::read(out.join("sub/ok.txt")).unwrap(), b"x");
+        assert!(!dir.path().join("raus.txt").exists());
     }
 
     #[test]
