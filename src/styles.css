@@ -65,7 +65,7 @@ nav [draggable="true"] { -webkit-user-drag: element; }
 .folder-icon { width: calc(16px * var(--ui)); height: calc(16px * var(--ui)); flex: none; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; color: color-mix(in srgb, var(--text) 65%, transparent); }
 .folder-icon[data-color] { fill: color-mix(in srgb, currentColor 18%, transparent); }
 .folder-item .label, .folder-head .nav-title .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.nav-count { margin-left: auto; padding-left: 8px; color: var(--muted); font-weight: 400; font-size: calc(12px * var(--ui)); }
+.nav-count { margin-left: auto; padding-left: 8px; flex: none; white-space: nowrap; color: var(--muted); font-weight: 400; font-size: calc(12px * var(--ui)); }
 .nav-item.all-notes { display: flex; }
 nav.moving .folder-head { outline: 2px dashed var(--accent); border-radius: 6px; color: var(--accent); }
 nav.moving .folder-head .label { font-size: 0; }
@@ -77,6 +77,9 @@ nav.moving .folder-head .label::after { content: attr(data-name); font-size: 12p
 .search { margin: 10px 10px 4px; }
 .list-title { font-size: calc(11px * var(--ui)); text-transform: uppercase; color: var(--muted); margin: 6px 14px; }
 .list { flex: 1; overflow: auto; padding: 0 6px 10px; }
+.list-foot { flex: none; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+.list-foot button { width: 100%; padding: 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent); text-align: center; }
+.list-foot button:hover { background: var(--soft); border-color: var(--accent); }
 .note { display: block; width: 100%; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); border-radius: 6px; content-visibility: auto; contain-intrinsic-size: auto 56px; }
 .note strong, .note span, .note small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note span, .note small { color: var(--muted); font-size: calc(12px * var(--ui)); }

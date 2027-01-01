@@ -171,7 +171,9 @@ export async function startApp(rootElement: HTMLElement) {
   const scopeBox = h("input", { type: "checkbox" });
   const scopeLabel = h("span", {});
   const scope = h("label", { class: "search-scope", hidden: true }, scopeBox, scopeLabel);
-  const column = h("section", { class: "column" }, search, scope, listTitle, selectionBar, list);
+  const listFoot = h("div", { class: "list-foot" },
+    h("button", { type: "button", title: t("Neue Notiz ({0})", keyLabel("Mod+N")), onclick: () => newNote() }, `+ ${t("Neue Notiz")}`));
+  const column = h("section", { class: "column" }, search, scope, listTitle, selectionBar, list, listFoot);
   // Griffe zum Ändern der Breiten: ziehen, Pfeiltasten oder Doppelklick für die Voreinstellung.
   const makeSplitter = (label: string) =>
     h("div", { class: "splitter", role: "separator", tabIndex: 0, "aria-orientation": "vertical", "aria-label": label, title: t("Ziehen: Breite ändern · Doppelklick: zurücksetzen") });
@@ -642,6 +644,8 @@ export async function startApp(rootElement: HTMLElement) {
     const titles = { all: t("Alle Notizen"), root: rootName(), favorites: t("Favoriten"), tasks: t("Aufgaben"), archive: t("Archiv"), trash: t("Papierkorb") };
     const folderTitle = view.kind === "folder" ? baseName(view.path) : view.kind === "archive" ? t("Archiv") : rootName();
     scope.hidden = !scopable();
+    // In Papierkorb, Archiv und Aufgaben landet keine neue Notiz.
+    listFoot.hidden = view.kind === "trash" || view.kind === "archive" || view.kind === "tasks";
     scopeLabel.textContent = t("Nur in „{0}“ suchen", folderTitle);
     listTitle.textContent = hits ? t("{0} Treffer", hits.length) : view.kind === "folder" ? baseName(view.path) : view.kind === "tag" ? `# ${view.tag}` : titles[view.kind];
     if (sortable()) {
