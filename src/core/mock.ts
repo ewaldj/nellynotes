@@ -132,6 +132,15 @@ export const mock: Api = {
   },
   readBytes: async (p) => blobs.get(p) ?? new Uint8Array(),
   openAttachment: async () => "opened",
+  saveAttachment: async () => true,
+  extractAttachment: async () => true,
+  renameAttachment: async (path, name) => {
+    const to = join(dirOf(path), name);
+    blobs.set(to, blobs.get(path) ?? new Uint8Array());
+    blobs.delete(path);
+    return to;
+  },
+  attachmentUsers: async (path) => [...files].filter(([, c]) => c.includes(encodeURI(baseName(path)))).map(([p]) => p),
   openUrl: async () => {},
   getMeta: async () => meta,
   setMeta: async (m) => void (meta = m),

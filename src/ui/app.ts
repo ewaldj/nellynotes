@@ -6,6 +6,7 @@ import type { Editor } from "@tiptap/core";
 import { api, type Entry, type Hit, type Listing, type Meta, type TrashItem } from "../core/api";
 import { wikiLinkTo, baseName, dirOf, encodeLink, isExternal, isImage, join, mimeOf, resolveLink, rewriteLinks, titleOf } from "../core/paths";
 import { addTag, removeTag, tagName } from "../core/tags";
+import { isArchive, retarget } from "../core/files";
 import { createEditor, setDocument, type EditorHost } from "../editor/editor";
 import { findBar } from "../editor/find";
 import { sourceEditor } from "../editor/source";
@@ -1321,15 +1322,25 @@ export async function startApp(rootElement: HTMLElement) {
   }, true);
   editorElement.addEventListener("contextmenu", (e) => {
     const picture = (e.target as HTMLElement).closest(".picture");
+    const anchor = (e.target as HTMLElement).closest("a");
+    const linked = anchor && fileOf(anchor.getAttribute("href") ?? "");
+    if (linked) {
+      e.preventDefault();
+      hadSelection = false;
+      return menu(e.clientX, e.clientY, fileMenu(linked, linkRange(anchor)));
+    }
     if (!picture && !hadSelection) return;
     hadSelection = false;
     e.preventDefault();
     if (picture) {
-      editor.commands.setNodeSelection(editor.view.posAtDOM(picture, 0));
+      const at = editor.view.posAtDOM(picture, 0);
+      editor.commands.setNodeSelection(at);
+      const image = fileOf(editor.state.doc.nodeAt(at)?.attrs.src ?? "");
       return menu(e.clientX, e.clientY, [
         { label: t("Nach links drehen"), run: () => editImage("left") },
         { label: t("Nach rechts drehen"), run: () => editImage("right") },
         { label: t("Zuschneiden …"), run: () => editImage("crop") },
+        ...(image ? [{ label: "", separator: true }, ...fileMenu(image, { from: at, to: at + 1 })] : []),
       ]);
     }
     const chain = () => editor.chain().focus();
@@ -1374,7 +1385,93 @@ export async function startApp(rootElement: HTMLElement) {
     files.value = "";
   });
 
-  function openLink(href: string, modifier: boolean) {
+  // ---------------------------------------------------------- Dateien in Notizen
+
+  /** Der Pfad einer angehängten Datei; null bei Weblinks, Notizen und allem außerhalb des Ordners. */
+  function fileOf(href: string) {
+    if (!href || isExternal(href) || href.startsWith("#")) return null;
+    const path = resolveLink(dirOf(session.path ?? ""), href);
+    return path === null || entry(path) || /\.(md|markdown)$/i.test(path) ? null : path;
+  }
+
+  const openFile = (path: string) => attempt(async () => {
+    const done = await api.openAttachment(path);
+    if (done === "revealed") toast(t("Aus Sicherheitsgründen wird die Datei nur im Ordner gezeigt."));
+    if (done === "saved") toast(t("Entschlüsselte Kopie gespeichert."));
+  });
+  const downloadFile = (path: string) => attempt(async () => {
+    if (await api.saveAttachment(path)) toast(t("Datei gespeichert"));
+  });
+  const extractFile = (path: string) => attempt(async () => {
+    if (await api.extractAttachment(path)) toast(t("Entpackt"));
+  });
+
+  async function renameFile(file: string) {
+    const old = baseName(file);
+    let name = await ask(t("Neuer Name"), old);
+    if (!name || name === old) return;
+    const ending = /\.[^.]+$/.exec(old)?.[0];
+    if (ending && !name.includes(".")) name += ending;
+    await attempt(async () => {
+      await session.move(async (current) => {
+        const users = await api.attachmentUsers(file);
+        const to = await api.renameAttachment(file, name);
+        for (const path of users) {
+          const note = await api.read(path);
+          const updated = retarget(note.content, dirOf(path), file, to);
+          if (updated !== note.content) await api.save(path, updated, note.hash);
+        }
+        return current;
+      });
+      await refresh();
+    });
+  }
+
+  /** Nimmt den Verweis aus der Notiz; die Datei selbst wandert nur in den Papierkorb, wenn niemand sonst sie braucht. */
+  async function deleteFile(file: string, range: { from: number; to: number }) {
+    const path = session.path;
+    const doc = editor.state.doc;
+    if (!(await confirmBox(t("Datei löschen?"), t("„{0}“ wird aus der Notiz entfernt und in den Papierkorb gelegt.", baseName(file)), t("Löschen")))) return;
+    if (session.path !== path || editor.state.doc !== doc) return;
+    editor.chain().focus().deleteRange(range).run();
+    await attempt(async () => {
+      await session.save();
+      if (session.dirty) return;
+      if ((await api.attachmentUsers(file)).length) toast(t("Der Verweis ist entfernt. Die Datei bleibt, weil sie noch verwendet wird."));
+      else await api.trash(file);
+      await refresh();
+    });
+  }
+
+  const fileMenu = (file: string, range: { from: number; to: number }): MenuItem[] => [
+    { label: t("Öffnen"), run: () => openFile(file) },
+    ...(isArchive(file) ? [{ label: t("Entpacken …"), run: () => extractFile(file) }] : []),
+    { label: t("Herunterladen …"), run: () => downloadFile(file) },
+    { label: t("Im Dateimanager zeigen"), run: () => attempt(() => api.openAttachment(file, true)) },
+    { label: "", separator: true },
+    { label: t("Umbenennen …"), run: () => renameFile(file) },
+    { label: t("Löschen …"), run: () => deleteFile(file, range) },
+  ];
+
+  /** Der ganze Linktext um die angeklickte Stelle, auch wenn er teils anders formatiert ist. */
+  function linkRange(anchor: Element) {
+    const $pos = editor.state.doc.resolve(editor.view.posAtDOM(anchor, 0));
+    const href = anchor.getAttribute("href");
+    const runs: { from: number; to: number }[] = [];
+    let pos = $pos.start();
+    $pos.parent.forEach((child) => {
+      const next = pos + child.nodeSize;
+      if (child.marks.some((m) => m.type.name === "link" && m.attrs.href === href)) {
+        const last = runs[runs.length - 1];
+        if (last?.to === pos) last.to = next;
+        else runs.push({ from: pos, to: next });
+      }
+      pos = next;
+    });
+    return runs.find((r) => r.from <= $pos.pos && $pos.pos < r.to) ?? { from: $pos.pos, to: $pos.pos };
+  }
+
+  function openLink(href: string, modifier: boolean, at: { x: number; y: number }) {
     if (!href) return true;
     if (/^(https?|mailto):/i.test(href)) {
       if (modifier) attempt(() => api.openUrl(href));
@@ -1384,11 +1481,10 @@ export async function startApp(rootElement: HTMLElement) {
     const path = resolveLink(dirOf(session.path ?? ""), href);
     if (path === null || isExternal(href)) toast(t("Dieser Link wird nicht geöffnet."));
     else if (entry(path)) openNote(path);
-    else attempt(async () => {
-      const done = await api.openAttachment(path);
-      if (done === "revealed") toast(t("Aus Sicherheitsgründen wird die Datei nur im Ordner gezeigt."));
-      if (done === "saved") toast(t("Entschlüsselte Kopie gespeichert."));
-    });
+    // Archive werden nicht einfach geöffnet: erst wählen.
+    else if (isArchive(path))
+      menu(at.x, at.y, [{ label: t("Herunterladen …"), run: () => downloadFile(path) }, { label: t("Entpacken …"), run: () => extractFile(path) }]);
+    else openFile(path);
     return true;
   }
 

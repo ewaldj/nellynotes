@@ -83,6 +83,12 @@ export interface Api {
   attach(note: string, name: string, data: Uint8Array): Promise<string>;
   readBytes(path: string): Promise<Uint8Array>;
   openAttachment(path: string, reveal?: boolean): Promise<string>;
+  /** Kopie an einen gewählten Ort; `false` bei Abbruch. */
+  saveAttachment(path: string): Promise<boolean>;
+  extractAttachment(path: string): Promise<boolean>;
+  renameAttachment(path: string, name: string): Promise<string>;
+  /** Notizen, die auf die Datei verweisen. */
+  attachmentUsers(path: string): Promise<string[]>;
   openUrl(url: string): Promise<void>;
   getMeta(): Promise<Meta | null>;
   setMeta(meta: Meta): Promise<void>;
@@ -156,6 +162,10 @@ const tauri: Api = {
   attach: (note, name, data) => binary("attach", data, { "x-note": note, "x-name": name }),
   readBytes: async (path) => new Uint8Array(await invoke<ArrayBuffer>("read_bytes", { path })),
   openAttachment: (path, reveal = false) => invoke("open_attachment", { path, reveal }),
+  saveAttachment: (path) => invoke("save_attachment", { path }),
+  extractAttachment: (path) => invoke("extract_attachment", { path }),
+  renameAttachment: (path, name) => invoke("rename_attachment", { path, name }),
+  attachmentUsers: (path) => invoke("attachment_users", { path }),
   openUrl: (url) => invoke("open_url", { url }),
   getMeta: () => invoke("get_meta"),
   setMeta: (meta) => invoke("set_meta", { meta }),

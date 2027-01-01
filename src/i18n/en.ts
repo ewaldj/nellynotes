@@ -1,5 +1,15 @@
 // Englisch. Schlüssel sind die deutschen Texte.
 export const EN: Record<string, string> = {
+  "Öffnen": "Open",
+  "Herunterladen …": "Download …",
+  "Entpacken …": "Extract to …",
+  "Umbenennen …": "Rename …",
+  "Löschen …": "Delete …",
+  "Datei löschen?": "Delete file?",
+  "„{0}“ wird aus der Notiz entfernt und in den Papierkorb gelegt.": "“{0}” is removed from the note and moved to the trash.",
+  "Der Verweis ist entfernt. Die Datei bleibt, weil sie noch verwendet wird.": "The link was removed. The file stays because it is still used.",
+  "Datei gespeichert": "File saved",
+  "Entpackt": "Extracted",
   "(leer)": "(empty)",
   "In der OneNote-Datei wurden keine Seiten gefunden.": "No pages were found in the OneNote file.",
   "[Handschrift und Zeichnungen wurden nicht übernommen]": "[Handwriting and drawings were not imported]",
@@ -490,6 +500,10 @@ export const EN: Record<string, string> = {
 
 // Anfänge der Meldungen aus dem Kern.
 export const ERRORS: [string, string][] = [
+  ["Dieses Format kann nicht entpackt werden.", "This format cannot be extracted."],
+  ["Das Archiv ist beschädigt.", "The archive is damaged."],
+  ["Das Archiv konnte nicht entpackt werden (beschädigt oder passwortgeschützt).", "The archive could not be extracted (damaged or password-protected)."],
+  ["Anhänge können nicht zu Notizen werden.", "Attachments cannot become notes."],
   ["Die Farbe konnte nicht dauerhaft am Programm gespeichert werden.", "The colour could not be saved permanently to the app."],
   ["Die Datei ist keine Sicherung dieser App.", "The file is not a backup of this app."],
   ["Die ZIP-Datei enthält ungültige Pfade.", "The ZIP file contains invalid paths."],

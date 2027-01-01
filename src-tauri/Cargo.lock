@@ -2687,10 +2687,11 @@ dependencies = [
 
 [[package]]
 name = "notizen"
-version = "0.56.0"
+version = "0.57.0"
 dependencies = [
  "age",
  "base64 0.22.1",
+ "flate2",
  "notify",
  "objc2",
  "objc2-app-kit",

@@ -15,7 +15,7 @@ export interface EditorHost {
   /** Anzeigbare URL für ein Bildziel aus der Notiz. */
   imageUrl(src: string): string;
   insertFiles(files: File[], pos?: number): void;
-  openLink(href: string, modifier: boolean): boolean;
+  openLink(href: string, modifier: boolean, at: { x: number; y: number }): boolean;
   openWiki(target: string): void;
   changed(): void;
   selection(): void;
@@ -149,7 +149,7 @@ export function createEditor(element: HTMLElement, host: EditorHost, editable = 
           return true;
         }
         const link = target.closest("a");
-        return link ? host.openLink(link.getAttribute("href") ?? "", event.metaKey || event.ctrlKey) : false;
+        return link ? host.openLink(link.getAttribute("href") ?? "", event.metaKey || event.ctrlKey, { x: event.clientX, y: event.clientY }) : false;
       },
     },
     onUpdate: () => host.changed(),

@@ -1,3 +1,4 @@
+mod attachments;
 mod crypto;
 mod onenote;
 mod search;
@@ -327,6 +328,46 @@ fn open_attachment(app: AppHandle, state: State<AppState>, path: String, reveal:
     }
     app.opener().open_path(abs.to_string_lossy(), None::<&str>).map_err(err)?;
     Ok("opened".into())
+}
+
+/// „Herunterladen“: eine (entschlüsselte) Kopie an einen gewählten Ort.
+#[tauri::command(async)]
+fn save_attachment(app: AppHandle, state: State<AppState>, path: String) -> Result<bool> {
+    let name = state.with(|v, _| Ok(v.abs(&path)?))?.file_name().ok_or("Ungültiger Pfad")?.to_string_lossy().into_owned();
+    let Some(chosen) = app.dialog().file().set_file_name(&name).blocking_save_file() else { return Ok(false) };
+    let bytes = state.with(|v, _| v.read_file(&path))?;
+    Vault::write_atomic(&chosen.into_path().map_err(err)?, &bytes)?;
+    Ok(true)
+}
+
+/// Entpackt in einen gewählten Ordner. Liefert `false`, wenn die Auswahl abgebrochen wurde.
+#[tauri::command(async)]
+fn extract_attachment(app: AppHandle, state: State<AppState>, path: String) -> Result<bool> {
+    let (abs, file) = state.with(|v, _| Ok((v.abs(&path)?, v.file(&path)?)))?;
+    let name = abs.file_name().ok_or("Ungültiger Pfad")?.to_string_lossy().into_owned();
+    let Some(folder) = app.dialog().file().blocking_pick_folder() else { return Ok(false) };
+    let folder = folder.into_path().map_err(err)?;
+    // Verschlüsselte Archive liegen nur für die Dauer des Entpackens offen im Temp-Ordner.
+    let mut temp = None;
+    if file != abs {
+        let mut plain = tempfile::NamedTempFile::new().map_err(err)?;
+        std::io::Write::write_all(&mut plain, &state.with(|v, _| v.read_file(&path))?).map_err(err)?;
+        temp = Some(plain);
+    }
+    let source = temp.as_ref().map_or(file.as_path(), |t| t.path());
+    let done = attachments::extract(source, &name, &folder)?;
+    app.opener().reveal_item_in_dir(&done).map_err(err)?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn rename_attachment(state: State<AppState>, path: String, name: String) -> Result<String> {
+    state.with(|v, _| attachments::rename(v, &path, &name))
+}
+
+#[tauri::command(async)]
+fn attachment_users(state: State<AppState>, path: String) -> Result<Vec<String>> {
+    state.with(|v, _| Ok(attachments::used_by(v, &path)))
 }
 
 #[tauri::command]
@@ -737,6 +778,10 @@ pub fn run() {
             file_size,
             export_copy,
             open_attachment,
+            save_attachment,
+            extract_attachment,
+            rename_attachment,
+            attachment_users,
             open_url,
             get_meta,
             set_meta,

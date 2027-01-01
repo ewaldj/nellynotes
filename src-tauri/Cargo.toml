@@ -1,6 +1,6 @@
 [package]
 name = "notizen"
-version = "0.56.0"
+version = "0.57.0"
 edition = "2021"
 description = "Einfache Markdown-Notizen, offline und ohne Konto"
 
@@ -26,6 +26,7 @@ age = "0.11"
 onenote_parser = { version = "2.1.1", features = ["onepkg"] }
 typed-path = "0.12"
 base64 = "0.22"
+flate2 = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
