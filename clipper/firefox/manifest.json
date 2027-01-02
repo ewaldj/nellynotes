@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "NellyNotes Web Clipper",
-  "version": "1.1",
+  "version": "1.2",
   "description": "__MSG_description__",
   "default_locale": "en",
   "icons": { "128": "icon.png" },

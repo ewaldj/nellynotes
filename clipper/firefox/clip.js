@@ -6,8 +6,15 @@
   const KEEP = ["href", "src", "alt", "width", "height", "colspan", "rowspan", "align", "start", "class"];
   const INLINE = new Set(["SPAN", "A", "B", "I", "EM", "STRONG", "FONT", "SMALL"]);
 
-  /** Kopie des Knotens ohne Unsichtbares; mit "range" nur der markierte Teil. */
-  function copy(node, range) {
+  /** Nachgeladene Bilder zeigen erst nur einen Platzhalter; die echte Adresse steht daneben (heise: <a-img src>). */
+  function imageSource(img) {
+    const shown = img.currentSrc || img.src;
+    const real = img.getAttribute("data-src") || (img.parentElement?.tagName === "A-IMG" && img.parentElement.getAttribute("src"));
+    return shown.startsWith("data:") && real ? new URL(real, document.baseURI).href : shown;
+  }
+
+  /** Kopie des Knotens ohne Unsichtbares; mit "range" nur der markierte Teil, mit "page" ohne Beiwerk. */
+  function copy(node, range, page) {
     if (range && !range.intersectsNode(node)) return null;
     if (node.nodeType === Node.TEXT_NODE) {
       let text = node.data;
@@ -17,12 +24,14 @@
     if (node.nodeType !== Node.ELEMENT_NODE || SKIP.has(node.tagName.toUpperCase()) || node.id === "nelly-clip-hint") return null;
     const style = getComputedStyle(node);
     if (style.display === "none" || style.visibility === "hidden") return null;
+    // Menüs, Fußzeile und eingeblendete Banner gehören nicht zum Inhalt.
+    if (page && (node.tagName === "NAV" || node.tagName === "FOOTER" || (style.position === "fixed" && node !== document.body))) return null;
     const out = document.createElement(node.tagName);
     for (const name of KEEP) if (node.hasAttribute(name)) out.setAttribute(name, node.getAttribute(name));
     if (out.hasAttribute("href") && node.href) out.setAttribute("href", node.href);
-    if (node.tagName === "IMG") out.setAttribute("src", node.currentSrc || node.src);
+    if (node.tagName === "IMG") out.setAttribute("src", imageSource(node));
     for (const child of node.childNodes) {
-      const c = copy(child, range);
+      const c = copy(child, range, page);
       if (c) out.append(c);
     }
     // Als Block dargestellter Text stünde sonst ohne Umbruch am Text davor.
@@ -50,6 +59,14 @@
       return pre;
     }
     return result;
+  }
+
+  /** Der Hauptinhalt, sonst die ganze Seite. Auf Übersichtsseiten ist jeder Anriss ein eigenes <article>. */
+  function wholePage() {
+    const size = (el) => (el.innerText ?? el.textContent).length;
+    const all = size(document.body);
+    const main = [...document.querySelectorAll("main, [role=main], article")].find((el) => size(el) > all * 0.4);
+    return copy(main || document.body, null, !main);
   }
 
   function send(content) {
@@ -125,7 +142,7 @@
 
   window.nellyClip = async (mode) => {
     if (mode === "pick") return pick(), "saved";
-    const content = mode === "selection" ? selection() : copy(document.querySelector("article, main") || document.body);
+    const content = mode === "selection" ? selection() : wholePage();
     if (!content) return "nothing";
     await send(content);
     return "saved";

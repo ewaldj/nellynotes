@@ -54,6 +54,22 @@ describe("Web-Clipper", () => {
     expect(document.getElementById("nelly-clip-hint")).toBeNull();
   });
 
+  it("nimmt auf Übersichtsseiten alle Anrisse, nicht nur das erste <article>", async () => {
+    // Cookie-Dialoge setzen den body selbst auf "fixed".
+    document.body.style.position = "fixed";
+    document.body.innerHTML = `<nav>Menü</nav><div><article><h3>Erster</h3></article><article><h3>Zweiter</h3></article><article><h3>Dritter</h3>
+      <a-img src="https://example.org/echt.png"><img src="data:image/svg+xml;base64,PHN2Zy8+" alt="Bild"></a-img></article></div>
+      <div style="position:fixed">Werbebanner</div><footer>Impressum</footer>`;
+    await clip("page");
+    const html = sent.pop()!;
+    const { text } = await markdown(html);
+    for (const title of ["Erster", "Zweiter", "Dritter"]) expect(text).toContain(title);
+    expect(text).not.toMatch(/Menü|Werbebanner|Impressum/);
+    expect(html).toContain("https://example.org/echt.png");
+    expect(html).not.toContain("data:image/svg");
+    document.body.style.position = "";
+  });
+
   it("wartet auf eine noch nicht fertig geschriebene Datei", async () => {
     expect(await readClip(new TextEncoder().encode("<!doctype html>\n<html><body>halb"))).toBeNull();
   });
