@@ -24,7 +24,7 @@ The apps are not notarised or code-signed by a registered developer.
 
 All data shown is made up.
 
-![A how-to with network diagram, address table and router configuration](docs/screenshot-light.png)
+![A how-to with network diagram, tables side by side and router configuration](docs/screenshot-light.png)
 
 ![Cisco configuration with highlighting and a rollout checklist in dark mode](docs/screenshot-dark.png)
 
