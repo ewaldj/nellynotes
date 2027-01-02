@@ -1,6 +1,6 @@
 [package]
 name = "notizen"
-version = "0.66.0"
+version = "0.67.0"
 edition = "2021"
 description = "Einfache Markdown-Notizen, offline und ohne Konto"
 

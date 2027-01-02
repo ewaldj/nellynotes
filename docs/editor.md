@@ -1,6 +1,6 @@
 # Using the editor
 
-Write as in a word processor. Each note is saved automatically as a Markdown file. **⌘/** (Ctrl+/) shows the Markdown source. On Windows and Linux use Ctrl wherever ⌘ is shown.
+Write as in a word processor. Each note is saved automatically as a Markdown file. **⌘/** (Ctrl+/) shows the Markdown source next to the editor: edit either side, both scroll together. On Windows and Linux use Ctrl wherever ⌘ is shown.
 
 ## Formatting
 

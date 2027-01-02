@@ -12,6 +12,7 @@ import { isArchive, retarget } from "../core/files";
 import { createEditor, setDocument, type EditorHost } from "../editor/editor";
 import { findBar } from "../editor/find";
 import { sourceEditor } from "../editor/source";
+import { syncScroll } from "../editor/splitsync";
 import { toolbar } from "../editor/toolbar";
 import { clearFormat, colorMenu, markerMenu } from "../editor/format";
 import { cropDialog, rotateImage } from "../editor/imageedit";
@@ -68,7 +69,7 @@ export async function startApp(rootElement: HTMLElement) {
   let limit = PAGE;
   let ctx: Context | null = null;
   /** Gesetzt, solange die Quelltextansicht offen ist. */
-  let source: { text: string; destroy(): void } | null = null;
+  let source: { text: string; push(): void; flush(): void; destroy(): void } | null = null;
   const collapsed = new Set<string>();
 
   // ---------------------------------------------------------- Gerüst
@@ -102,6 +103,7 @@ export async function startApp(rootElement: HTMLElement) {
     openLink,
     openWiki,
     changed: () => {
+      source?.push();
       edited();
       tools.update();
     },
@@ -1398,7 +1400,7 @@ export async function startApp(rootElement: HTMLElement) {
   async function insertFiles(list: File[], pos?: number) {
     const path = session.path;
     if (!path) return;
-    if (source) return void toast(t("Zum Einfügen von Dateien bitte zur normalen Ansicht wechseln."));
+    source?.flush();
     if (pos !== undefined) editor.commands.setTextSelection(pos);
     for (const file of list) {
       await attempt(async () => {
@@ -1407,6 +1409,7 @@ export async function startApp(rootElement: HTMLElement) {
         const unique = name === "image.png" ? t("Bild {0}.png", new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")) : name;
         const link = encodeLink(await api.attach(path, unique, new Uint8Array(await file.arrayBuffer())));
         if (session.path !== path) return;
+        source?.flush();
         const picture = isImage(unique);
         editor.chain().focus().insertContent(
           picture ? { type: "image", attrs: { src: link, alt: unique.replace(/\.[^.]+$/, "") } }
@@ -1533,25 +1536,71 @@ export async function startApp(rootElement: HTMLElement) {
 
   // ---------------------------------------------------------- Quelltext
 
+  /**
+   * Geteilte Ansicht: links der Quelltext, rechts derselbe Editor wie sonst, samt Werkzeugleiste.
+   * Änderungen auf einer Seite erscheinen auf der anderen.
+   */
   function openSource(text: string) {
     source?.destroy();
     const left = h("div", { class: "source-code" });
-    const preview = h("div", { class: "editor preview", "aria-label": t("Live-Vorschau") });
-    sourcePane.replaceChildren(left, preview);
-    const previewEditor = createEditor(preview, { ...host, changed: () => {}, selection: () => {}, insertFiles: () => {} }, false);
-    const update = () => setDocument(previewEditor, loadMarkdown(source!.text, previewEditor.schema).doc);
-    const later = debounce(update, 250);
+    editorElement.classList.add("preview");
+    sourcePane.replaceChildren(left, editorElement);
     const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark") &&
       (document.documentElement.dataset.theme === "dark" || matchMedia("(prefers-color-scheme: dark)").matches);
     const crlf = text.includes("\r\n");
     const normalized = text.replace(/\r\n?/g, "\n");
+    /** Links wurde getippt, rechts noch nicht nachgezogen. */
+    let stale = true;
+    /** Die Änderung im Quelltext kommt von rechts und darf nicht zurückwirken. */
+    let pushing = false;
+    const flush = () => {
+      later.cancel();
+      if (!stale) return;
+      stale = false;
+      const loaded = loadMarkdown(source!.text, editor.schema);
+      ctx = loaded.ctx;
+      setDocument(editor, loaded.doc);
+      tools.update();
+      scroll.follow();
+    };
+    const later = debounce(flush, 250);
     const code = sourceEditor(left, text, dark, (value) => {
+      if (pushing) return;
       source!.text = value === normalized ? text : crlf ? value.replace(/\n/g, "\r\n") : value;
+      stale = true;
       edited();
       later();
     });
-    source = { text, destroy: () => (later.cancel(), code.destroy(), previewEditor.destroy()) };
-    update();
+    const push = () => {
+      const next = saveMarkdown(editor.state.doc, ctx!);
+      const value = next.replace(/\r\n?/g, "\n");
+      const old = code.state.doc.toString();
+      source!.text = next;
+      if (value === old) return;
+      // Nur die geänderte Stelle ersetzen, damit Schreibmarke und Ansicht links stehen bleiben.
+      let from = 0;
+      while (from < old.length && old[from] === value[from]) from++;
+      let end = 0;
+      while (end < old.length - from && end < value.length - from && old[old.length - 1 - end] === value[value.length - 1 - end]) end++;
+      pushing = true;
+      code.dispatch({ changes: { from, to: old.length - end, insert: value.slice(from, value.length - end) } });
+      pushing = false;
+    };
+    const scroll = syncScroll(left, code, editorElement, editor);
+    // Wer nach rechts wechselt, muss dort den neuesten Stand vorfinden.
+    code.contentDOM.addEventListener("blur", flush);
+    source = {
+      text, push, flush,
+      destroy: () => {
+        later.cancel();
+        code.contentDOM.removeEventListener("blur", flush);
+        scroll.destroy();
+        code.destroy();
+        editorElement.classList.remove("preview");
+        page.append(editorElement);
+      },
+    };
+    flush();
   }
 
   function toggleSource() {
@@ -1561,14 +1610,14 @@ export async function startApp(rootElement: HTMLElement) {
     if (on) openSource(saveMarkdown(editor.state.doc, ctx!));
     else {
       const loaded = loadMarkdown(source!.text, editor.schema);
-      ctx = loaded.ctx;
-      setDocument(editor, loaded.doc);
       source!.destroy();
       source = null;
+      ctx = loaded.ctx;
+      setDocument(editor, loaded.doc);
     }
     sourcePane.hidden = !on;
     page.hidden = on;
-    tools.element.hidden = on;
+    content.classList.toggle("splitting", on);
     sourceButton.classList.toggle("on", on);
     tools.update();
   }
