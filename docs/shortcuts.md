@@ -54,6 +54,13 @@ These work in the note, in code blocks and in the Markdown source view. In runni
 
 Ctrl+K, U and W use their own buffer; the system clipboard is not touched. On Windows and Linux use Home and End.
 
+## Tables
+
+| Keys | Action |
+|---|---|
+| ⌘+Enter (Ctrl+Enter) | New paragraph after the table |
+| ⌘+Shift+Enter (Ctrl+Shift+Enter) | New paragraph before the table |
+
 ## Code blocks
 
 | Keys | Action |

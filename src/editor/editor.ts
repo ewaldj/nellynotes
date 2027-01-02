@@ -1,9 +1,10 @@
 // WYSIWYG-Editor: TipTap mit eigenen Ansichten für Bilder und Codeblöcke.
 import { t } from "../i18n";
-import { Editor } from "@tiptap/core";
+import { Editor, Extension } from "@tiptap/core";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { Placeholder } from "@tiptap/extensions";
-import { EditorState } from "@tiptap/pm/state";
+import { EditorState, Plugin, TextSelection } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { SizedImage, baseExtensions, lowlight } from "../markdown/schema";
 import { h, isMac, toast } from "../ui/dom";
@@ -71,6 +72,50 @@ const Picture = (host: EditorHost) =>
 
 const LANGUAGES = ["bash", "c", "cpp", "csharp", "css", "diff", "go", "ini", "java", "javascript", "json", "kotlin", "markdown", "mermaid", "php", "python", "ruby", "rust", "sql", "swift", "typescript", "xml", "yaml"];
 
+/** Leerer Absatz vor oder nach der Tabelle, in der die Schreibmarke steht; so passt auch etwas zwischen zwei Tabellen. */
+export function paragraphBesideTable(editor: Editor, before: boolean): boolean {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name !== "table") continue;
+    const pos = before ? $from.before(depth) : $from.after(depth);
+    const tr = editor.state.tr.insert(pos, editor.schema.nodes.paragraph.create());
+    editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, pos + 1)).scrollIntoView());
+    editor.view.focus();
+    return true;
+  }
+  return false;
+}
+
+/** Gibt schmalen Tabellen ihre Breite; hintereinander stehen sie dann nebeneinander. */
+const TableShare = Extension.create({
+  name: "tableShare",
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        decorations(state) {
+          const narrow: Decoration[] = [];
+          state.doc.descendants((node, pos) => {
+            if (node.type.name !== "table") return true;
+            if (node.attrs.share) narrow.push(Decoration.node(pos, pos + node.nodeSize, { class: "narrow", style: `--share: ${node.attrs.share}%` }));
+            return false;
+          });
+          return DecorationSet.create(state.doc, narrow);
+        },
+      },
+    }),
+  ],
+});
+
+const TableExits = Extension.create({
+  name: "tableExits",
+  addKeyboardShortcuts() {
+    return {
+      "Mod-Enter": () => paragraphBesideTable(this.editor, false),
+      "Mod-Shift-Enter": () => paragraphBesideTable(this.editor, true),
+    };
+  },
+});
+
 const Code = CodeBlockLowlight.extend({
   addKeyboardShortcuts() {
     return {
@@ -124,6 +169,8 @@ export function createEditor(element: HTMLElement, host: EditorHost, editable = 
       ...baseExtensions({ image: Picture(host), code: Code }),
       Placeholder.configure({ placeholder: t("Einfach losschreiben …") }),
       findExtension,
+      TableExits,
+      TableShare,
       ...(isMac ? [macKeys] : []),
     ],
     editorProps: {

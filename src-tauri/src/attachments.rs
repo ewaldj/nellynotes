@@ -1,6 +1,7 @@
 //! Dateien, die in Notizen stecken: umbenennen, entpacken und finden, wer sie benutzt.
 
-use crate::vault::{with_suffix, Result, Vault};
+use crate::vault::{with_suffix, Result, Vault, META};
+use unicode_normalization::UnicodeNormalization;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -64,6 +65,139 @@ pub fn used_by(vault: &Vault, rel: &str) -> Vec<String> {
         .filter(|n| n.attachments.iter().any(|a| resolve(&n.path, a) == wanted))
         .map(|n| n.path)
         .collect()
+}
+
+// ---- Wer braucht welchen Anhang? ----
+// Im Zweifel gilt eine Datei als verwendet: gesucht wird ihr Name überall im Text, und lässt sich
+// eine Notiz nicht lesen, wird gar nichts bewegt.
+
+fn normal(s: &str) -> String {
+    s.nfc().collect::<String>().to_lowercase()
+}
+
+/// "Ordner/attachments/Plan/a.png" → "attachments/plan/a.png", so wie er in Links vorkommt.
+fn key(rel: &str) -> String {
+    let parts: Vec<&str> = rel.split('/').collect();
+    let start = parts.iter().rposition(|p| *p == "attachments").unwrap_or(0);
+    normal(&parts[start..].join("/"))
+}
+
+/// Text einer Notiz, wie geschrieben und mit aufgelösten Kodierungen.
+fn readable(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes).replace('\\', "").replace("&amp;", "&");
+    format!("{}\n{}", normal(&text), normal(&crate::search::percent_decode(&text)))
+}
+
+/// Alle Dateien unter `dir` als (Pfad nach außen, liegt in "attachments").
+fn walk(vault: &Vault, dir: &Path, inside: bool, out: &mut Vec<(String, bool)>) -> Result<()> {
+    for entry in fs::read_dir(dir).map_err(err)? {
+        let entry = entry.map_err(err)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let kind = entry.file_type().map_err(err)?;
+        if name.starts_with('.') || name == META || name == "node_modules" || kind.is_symlink() {
+            continue;
+        }
+        if kind.is_dir() {
+            walk(vault, &entry.path(), inside || name == "attachments", out)?;
+        } else {
+            let name = match name.strip_suffix(crate::crypto::SUFFIX) {
+                Some(inner) if vault.keys.is_some() => inner,
+                _ => &name,
+            };
+            out.push((vault.rel(&dir.join(name)).ok_or("Ungültiger Pfad")?, inside));
+        }
+    }
+    Ok(())
+}
+
+fn files(vault: &Vault) -> Result<Vec<(String, bool)>> {
+    let mut out = Vec::new();
+    walk(vault, &vault.root, false, &mut out)?;
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
+/// Texte aller Notizen außer `except`, auch der gelöschten: sie sollen sich wiederherstellen lassen.
+fn texts(vault: &Vault, all: &[(String, bool)], except: &str) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for (rel, _) in all.iter().filter(|(rel, _)| rel != except && crate::search::is_markdown(rel)) {
+        out.push(readable(&vault.read_file(rel)?));
+    }
+    for item in vault.trash_list() {
+        let stored = format!("{META}/trash/{}/item", item.id);
+        let path = vault.file(&stored)?;
+        if path.is_file() {
+            out.push(readable(&vault.read_file(&stored)?));
+        } else if path.is_dir() {
+            let mut inner = Vec::new();
+            walk_trashed(&path, &mut inner)?;
+            for file in inner {
+                let rel = vault.rel(&file).ok_or("Ungültiger Pfad")?;
+                let rel = rel.strip_suffix(crate::crypto::SUFFIX).unwrap_or(&rel);
+                if crate::search::is_markdown(rel) {
+                    out.push(readable(&vault.read_file(rel)?));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn walk_trashed(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in fs::read_dir(dir).map_err(err)? {
+        let path = entry.map_err(err)?.path();
+        if path.is_dir() {
+            walk_trashed(&path, out)?;
+        } else {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Anhänge, die mit der Notiz gehen: ihr eigener Ordner und was sie verlinkt, ohne alles, was
+/// eine andere Notiz auch verwendet.
+pub fn belonging_to(vault: &Vault, rel: &str) -> Result<Vec<String>> {
+    let all = files(vault)?;
+    let path = Path::new(rel);
+    let stem = path.file_stem().ok_or("Ungültiger Pfad")?.to_string_lossy();
+    let parent = path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let own = normal(&format!("{parent}{}attachments/{}/", if parent.is_empty() { "" } else { "/" }, crate::vault::sanitize(&stem)));
+    let text = readable(&vault.read_file(rel)?);
+    let mine: Vec<&String> = all
+        .iter()
+        .filter(|(file, inside)| *inside && (normal(file).starts_with(&own) || text.contains(&key(file))))
+        .map(|(file, _)| file)
+        .collect();
+    if mine.is_empty() {
+        return Ok(Vec::new());
+    }
+    let others = texts(vault, &all, rel)?;
+    Ok(mine.into_iter().filter(|file| !others.iter().any(|t| t.contains(&key(file)))).cloned().collect())
+}
+
+/// Größe der Anhänge, die die Notiz erwähnt: Anzahl und Bytes.
+pub fn size_of(vault: &Vault, rel: &str) -> Result<(usize, u64)> {
+    let text = readable(&vault.read_file(rel)?);
+    let sizes: Vec<u64> = files(vault)?
+        .into_iter()
+        .filter(|(file, inside)| *inside && text.contains(&key(file)))
+        .filter_map(|(file, _)| fs::metadata(vault.file(&file).ok()?).ok())
+        .map(|m| m.len())
+        .collect();
+    Ok((sizes.len(), sizes.iter().sum()))
+}
+
+/// Dateien in "attachments", die keine Notiz mehr erwähnt.
+pub fn unused(vault: &Vault) -> Result<Vec<String>> {
+    let all = files(vault)?;
+    let texts = texts(vault, &all, "")?;
+    Ok(all
+        .iter()
+        .filter(|(file, inside)| *inside && !crate::search::is_markdown(file) && !texts.iter().any(|t| t.contains(&key(file))))
+        .map(|(file, _)| file.clone())
+        .collect())
 }
 
 /// Das Werkzeug des Systems. bsdtar liest ZIP, TAR, 7z und RAR und verlässt den Zielordner nie.
@@ -197,6 +331,54 @@ mod tests {
         fs::write(&bad, "kein zip").unwrap();
         assert!(extract(&bad, "kaputt.zip", dir.path()).is_err());
         assert!(!dir.path().join("kaputt").exists());
+    }
+
+    #[test]
+    fn a_trashed_note_takes_only_its_own_attachments() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path().to_path_buf()).unwrap();
+        v.create("A", "Plan", "").unwrap();
+        v.attach("A/Plan.md", "Bild ü.png", b"1").unwrap();
+        v.attach("A/Plan.md", "geteilt.pdf", b"2").unwrap();
+        v.attach("A/Plan.md", "entfernt.txt", b"3").unwrap();
+        let old = v.read("A/Plan.md").unwrap().hash;
+        v.save("A/Plan.md", "<img src=\"attachments/Plan/Bild%20%C3%BC.png\">\n[g](attachments/Plan/geteilt.pdf)\n", Some(&old)).unwrap();
+        v.create("", "Andere", "[g](A/attachments/Plan/geteilt.pdf)\n").unwrap();
+
+        v.trash("A/Plan.md").unwrap();
+        assert!(!v.root.join("A/attachments/Plan/Bild ü.png").exists());
+        assert!(!v.root.join("A/attachments/Plan/entfernt.txt").exists());
+        assert!(v.root.join("A/attachments/Plan/geteilt.pdf").exists());
+        assert_eq!(size_of(&v, "Andere.md").unwrap(), (1, 1));
+        assert!(unused(&v).unwrap().is_empty());
+
+        let id = v.trash_list()[0].id.clone();
+        assert_eq!(v.restore(&id).unwrap(), "A/Plan.md");
+        assert_eq!(v.read_file("A/attachments/Plan/Bild ü.png").unwrap(), b"1");
+        assert_eq!(v.read_file("A/attachments/Plan/entfernt.txt").unwrap(), b"3");
+    }
+
+    #[test]
+    fn tidying_keeps_everything_that_is_still_mentioned() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path().to_path_buf()).unwrap();
+        v.create("", "Plan", "<img src=\"attachments/Plan/a%20&amp;%20b.png\">\n").unwrap();
+        v.attach("Plan.md", "a & b.png", b"1").unwrap();
+        v.attach("Plan.md", "alt.png", b"22").unwrap();
+        // Eine früher gelöschte Notiz, deren Datei liegen geblieben ist, muss wiederherstellbar bleiben.
+        v.create("", "Weg", "").unwrap();
+        v.trash("Weg.md").unwrap();
+        let entry = v.root.join(".notizen/trash").join(&v.trash_list()[0].id).join("item");
+        fs::write(entry, "[x](attachments/Weg/x.zip)").unwrap();
+        v.attach("Weg.md", "x.zip", b"3").unwrap();
+
+        assert_eq!(unused(&v).unwrap(), vec!["attachments/Plan/alt.png".to_string()]);
+        v.trash_files(unused(&v).unwrap()).unwrap();
+        assert!(unused(&v).unwrap().is_empty());
+        assert!(!v.root.join("attachments/Plan/alt.png").exists());
+        let item = v.trash_list().into_iter().find(|i| i.original.is_empty()).unwrap();
+        assert_eq!(v.restore(&item.id).unwrap(), "");
+        assert_eq!(v.read_file("attachments/Plan/alt.png").unwrap(), b"22");
     }
 
     #[test]

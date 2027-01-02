@@ -75,6 +75,28 @@ const MarkdownAttributes = Extension.create({
   name: "markdownAttributes",
   addGlobalAttributes: () => [
     {
+      // Breite der Tabelle in Prozent; leer = volle Breite.
+      types: ["table"],
+      attributes: {
+        share: {
+          default: null,
+          parseHTML: (el) => Number(el.getAttribute("data-share")) || null,
+          renderHTML: (a) => (a.share ? { "data-share": a.share } : {}),
+        },
+      },
+    },
+    {
+      // Eine hervorgehobene Tabellenzeile; gespeichert im Kommentar vor der Tabelle.
+      types: ["tableRow"],
+      attributes: {
+        shade: {
+          default: false,
+          parseHTML: (el) => el.hasAttribute("data-shade"),
+          renderHTML: (a) => (a.shade ? { "data-shade": "" } : {}),
+        },
+      },
+    },
+    {
       types: ["bulletList", "orderedList", "taskList", "listItem", "taskItem"],
       attributes: { spread: { default: false, rendered: false } },
     },

@@ -36,6 +36,7 @@ interface Actions {
   /** Liefert die angelegte Datei. */
   backupNow(): Promise<string>;
   restoreBackup(): Promise<unknown>;
+  tidyAttachments(): Promise<unknown>;
   encrypted(): boolean;
   lockNow(): unknown;
   enableEncryption(): unknown;
@@ -185,6 +186,9 @@ export function settingsDialog(a: Actions) {
       trash,
       select(t("Alte Versionen je Notiz"), [[10, "10"], [25, "25"], [50, "50"], [100, "100"]], a.meta().versions ?? 50, (v) => a.changeMeta({ versions: Number(v) })),
       note(t("Überzählige Versionen werden entfernt, sobald die Notiz das nächste Mal eine neue bekommt.")),
+      h("div", { class: "setting-actions" },
+        h("button", { type: "button", class: "outlined", onclick: () => (closeSettings(), a.tidyAttachments()) }, t("Unbenutzte Anhänge aufräumen …"))),
+      note(t("Sucht Dateien, die in keiner Notiz mehr vorkommen. Vor dem Verschieben wird nachgefragt.")),
       heading("Web-Clipper"),
       check(t("Web-Clips aus dem Download-Ordner übernehmen"), settings.webClipper, (webClipper) => change({ webClipper })),
       note(t("Die Firefox-Erweiterung legt Ausschnitte in „Downloads/NellyNotes-Clips“ ab. NellyNotes übernimmt sie in den Ordner „Web-Clips“ und löscht die Datei.")),

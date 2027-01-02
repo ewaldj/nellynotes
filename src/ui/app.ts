@@ -1,5 +1,7 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 // Hauptansicht: Navigation, Notizliste, Editor.
+import { CellSelection } from "@tiptap/pm/tables";
+import { aimAtCell, tableMenu } from "../editor/tablemenu";
 import { reorder, sortNotes, type SortMode } from "../core/sort";
 import { locale, t, translateError } from "../i18n";
 import type { Editor } from "@tiptap/core";
@@ -86,6 +88,7 @@ export async function startApp(rootElement: HTMLElement) {
   const backlinks = h("div", { class: "backlinks" });
   const status = h("span", { role: "status" });
   const words = h("span");
+  const weight = h("span", { class: "weight" });
   const files = h("input", { type: "file", multiple: true, hidden: true });
 
   const host: EditorHost = {
@@ -158,7 +161,7 @@ export async function startApp(rootElement: HTMLElement) {
     tools.element, find.element, conflictBar,
     h("div", { class: "scroll" }, page, sourcePane),
     backlinks,
-    h("footer", {}, status, h("span", { class: "grow" }), words));
+    h("footer", {}, status, h("span", { class: "grow" }), words, weight));
   page.append(editorElement);
   const main = h("main", {}, empty, content);
 
@@ -211,6 +214,7 @@ export async function startApp(rootElement: HTMLElement) {
     if (view.kind === "trash") trashed = await api.trashList();
     if (search.value.trim()) hits = await find_(search.value.trim());
     render();
+    refreshSize();
   }
 
   const saveMeta = () => {
@@ -523,6 +527,8 @@ export async function startApp(rootElement: HTMLElement) {
     });
   }
 
+  const trashName = (item: TrashItem) => (item.original ? titleOf(item.original) : t("Aufgeräumte Anhänge: {0}", item.files?.length ?? 0));
+
   /** Mit ⌘/Strg oder Umschalt markierte Notizen. */
   const selected = new Set<string>();
   let anchor: string | null = null;
@@ -616,7 +622,10 @@ export async function startApp(rootElement: HTMLElement) {
         e.preventDefault();
         if (selected.size > 1 && selected.has(n.path)) return menu(e.clientX, e.clientY, bulkMenu());
         if (selected.size) clearSelection();
-        menu(e.clientX, e.clientY, noteMenu(n.path));
+        anchor = lead = n.path;
+        // Die Markierung wandert mit: erst die Notiz öffnen, dann ihr Menü zeigen.
+        const { clientX, clientY } = e;
+        openNote(n.path, false).then(() => (focusNote(n.path), menu(clientX, clientY, noteMenu(n.path))));
       },
       "data-path": n.path,
       // Eine markierte Notiz zieht die ganze Auswahl mit.
@@ -659,12 +668,12 @@ export async function startApp(rootElement: HTMLElement) {
     if (!hits && view.kind === "trash") {
       list.replaceChildren(...trashed.map((item) =>
         h("div", { class: "note" },
-          h("strong", {}, titleOf(item.original)),
+          h("strong", {}, trashName(item)),
           h("span", {}, t("gelöscht {0}", when(item.deleted))),
           h("div", { class: "row" },
-            h("button", { onclick: () => attempt(async () => (toast(t("Wiederhergestellt: {0}", await api.restore(item.id))), await refresh())) }, t("Wiederherstellen")),
+            h("button", { onclick: () => attempt(async () => (toast(t("Wiederhergestellt: {0}", (await api.restore(item.id)) || trashName(item))), await refresh())) }, t("Wiederherstellen")),
             h("button", { class: "danger", onclick: () => attempt(async () => {
-              if (await confirmBox(t("Endgültig löschen?"), t("„{0}“ kann danach nicht wiederhergestellt werden.", titleOf(item.original)), t("Löschen"))) (await api.deleteForever(item.id), await refresh());
+              if (await confirmBox(t("Endgültig löschen?"), t("„{0}“ kann danach nicht wiederhergestellt werden.", trashName(item)), t("Löschen"))) (await api.deleteForever(item.id), await refresh());
             }) }, t("Endgültig löschen"))))));
       if (!trashed.length) list.append(h("p", { class: "hint" }, t("Der Papierkorb ist leer.")));
       return;
@@ -755,6 +764,18 @@ export async function startApp(rootElement: HTMLElement) {
     renderList();
     renderNote();
   }
+
+  const sizeText = (bytes: number) =>
+    bytes < 1024 * 1024 ? `${bytes ? Math.max(1, Math.round(bytes / 1024)) : 0} KB` : `${(bytes / 1024 / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`;
+
+  /** Größe der Notiz samt Anhängen in der Statuszeile. */
+  const refreshSize = debounce(async () => {
+    const path = session.path;
+    const size = path ? await api.noteSize(path).catch(() => null) : null;
+    if (path !== session.path) return;
+    weight.textContent = size ? sizeText(size.note + size.attachments) : "";
+    weight.title = size ? t("Notiz {0}, Anhänge {1} ({2} Datei(en))", sizeText(size.note), sizeText(size.attachments), size.files) : "";
+  }, 300);
 
   const refreshWords = debounce(() => {
     const text = source ? source.text : editor.state.doc.textBetween(0, editor.state.doc.content.size, " ");
@@ -1318,8 +1339,10 @@ export async function startApp(rootElement: HTMLElement) {
    * Einfügen und Rechtschreibvorschlägen.
    */
   let hadSelection = false;
+  let markedCells: CellSelection | null = null;
   editorElement.addEventListener("mousedown", (e) => {
     if (e.button !== 2 && !e.ctrlKey) return;
+    markedCells = editor.state.selection instanceof CellSelection ? editor.state.selection : null;
     const { from, to, empty } = editor.state.selection;
     const at = editor.view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? -1;
     hadSelection = !empty && at >= from && at <= to;
@@ -1332,6 +1355,14 @@ export async function startApp(rootElement: HTMLElement) {
       e.preventDefault();
       hadSelection = false;
       return menu(e.clientX, e.clientY, fileMenu(linked, linkRange(anchor)));
+    }
+    const cell = (e.target as HTMLElement).closest("td, th");
+    // Markierter Text behält sein Menü zum Gestalten; sonst gilt in Tabellen das Tabellenmenü.
+    if (cell && !picture && (markedCells || !hadSelection)) {
+      e.preventDefault();
+      hadSelection = false;
+      aimAtCell(editor, cell, markedCells);
+      return menu(e.clientX, e.clientY, tableMenu(editor));
     }
     if (!picture && !hadSelection) return;
     hadSelection = false;
@@ -1973,6 +2004,20 @@ export async function startApp(rootElement: HTMLElement) {
     });
   }
 
+  /** Housekeeping: Anhänge, die keine Notiz mehr erwähnt, nach Rückfrage in den Papierkorb. */
+  async function tidyAttachments() {
+    await attempt(async () => {
+      await session.save();
+      const unused = await api.unusedAttachments();
+      if (!unused.files.length) return toast(t("Keine unbenutzten Anhänge gefunden."));
+      const size = sizeText(unused.bytes);
+      if (!(await confirmBox(t("Anhänge aufräumen?"), t("{0} Datei(en) mit {1} werden in keiner Notiz verwendet. Sie kommen in den Papierkorb und lassen sich von dort wiederherstellen.", unused.files.length, size), t("In den Papierkorb")))) return;
+      const moved = await api.trashUnused(unused.files);
+      await refresh();
+      toast(t("{0} Datei(en) in den Papierkorb gelegt", moved));
+    });
+  }
+
   async function restoreBackup() {
     const ok = await confirmBox(t("Sicherung wiederherstellen?"),
       t("Alle Notizen bekommen den Stand der gewählten Sicherung. Der jetzige Stand wird in einen Ordner neben dem Notizordner verschoben."),
@@ -2106,6 +2151,7 @@ export async function startApp(rootElement: HTMLElement) {
       manageTemplates,
       backupNow: runBackup,
       restoreBackup,
+      tidyAttachments,
     });
   settingsButton.onclick = openSettings;
 

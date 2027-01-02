@@ -57,7 +57,8 @@ export const parseMarkdown = (text: string) => parse(parser, text);
 
 const PAGEBREAK = /^<!--\s*pagebreak\s*-->$/i;
 // Markdown kennt keine Spaltenbreiten; sie stehen als unsichtbarer Kommentar vor der Tabelle (0 = automatisch).
-const WIDTHS = /^<!--\s*spalten:\s*(\d+(?:\s*,\s*\d+)*)\s*-->$/i;
+/** "breite:" ist die Breite der Tabelle in Prozent, "spalten:" die der Spalten, "zeilen:" die eingefärbten Zeilen (ab 1). */
+const TABLE = /^<!--(?=\s*(?:breite|spalten|zeilen):)(?:\s*breite:\s*([1-9]\d)\s*%)?(?:\s*;)?(?:\s*spalten:\s*(\d+(?:\s*,\s*\d+)*))?(?:\s*;)?(?:\s*zeilen:\s*(\d+(?:\s*,\s*\d+)*))?\s*-->$/i;
 
 function attr(tag: string, name: string): string | null {
   const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i"));
@@ -308,17 +309,25 @@ const children = (n: PMNode) => {
   return list;
 };
 
-/** Kommentarzeile mit den Spaltenbreiten oder "", wenn keine gesetzt sind. */
-function widthComment(n: PMNode): string {
+/** Kommentarzeile mit Spaltenbreiten und eingefärbten Zeilen oder "", wenn nichts davon gesetzt ist. */
+function tableComment(n: PMNode): string {
   if (n.type.name !== "table") return "";
   const widths = children(n.child(0)).flatMap((c) => Array.from({ length: c.attrs.colspan }, (_, i) => Math.round(c.attrs.colwidth?.[i] ?? 0)));
-  return widths.some((w) => w > 0) ? `<!-- spalten: ${widths.join(",")} -->` : "";
+  const shaded = children(n).flatMap((row, i) => (row.attrs.shade ? [i + 1] : []));
+  const parts = [n.attrs.share && `breite: ${n.attrs.share}%`, widths.some((w) => w > 0) && `spalten: ${widths.join(",")}`, shaded.length > 0 && `zeilen: ${shaded.join(",")}`].filter(Boolean);
+  return parts.length ? `<!-- ${parts.join("; ")} -->` : "";
 }
 
 function withWidths(table: JSONContent, widths: number[]): JSONContent {
   if (table.content![0].content!.length !== widths.length) throw new Unsupported();
   for (const row of table.content!)
     row.content!.forEach((cell, i) => (cell.attrs = { ...cell.attrs, colwidth: widths[i] ? [widths[i]] : null }));
+  return table;
+}
+
+function withShading(table: JSONContent, rows: number[]): JSONContent {
+  if (rows.some((r) => r < 1 || r > table.content!.length)) throw new Unsupported();
+  for (const r of rows) table.content![r - 1].attrs = { shade: true };
   return table;
 }
 
@@ -400,9 +409,9 @@ function plainTags(markdown: string) {
 
 /** Kommentarzeile vor dem Block mit dem, was Markdown selbst nicht ausdrücken kann. */
 const prefix = (node: PMNode) =>
-  node.type.name === "paragraph" || node.type.name === "heading" ? blockComment(node.attrs) : widthComment(node);
+  node.type.name === "paragraph" || node.type.name === "heading" ? blockComment(node.attrs) : tableComment(node);
 
-const isPrefix = (n: Md) => n.type === "html" && (WIDTHS.test(n.value.trim()) || !!parseBlockStyle(n.value));
+const isPrefix = (n: Md) => n.type === "html" && (TABLE.test(n.value.trim()) || !!parseBlockStyle(n.value));
 
 export function serializeBlock(node: PMNode): string {
   if (node.type.name === "rawBlock") return node.textContent;
@@ -499,11 +508,19 @@ export function loadMarkdown(original: string, schema: Schema): { doc: PMNode; c
   nodes = nodes.filter((n, i) => {
     const next = nodes[i + 1];
     if (n.type !== "html" || !next) return true;
-    const widths = next.type === "table" ? n.value.trim().match(WIDTHS) : null;
+    const table = next.type === "table" ? n.value.trim().match(TABLE) : null;
     const style = next.type === "paragraph" || next.type === "heading" ? parseBlockStyle(n.value) : null;
-    if (widths) before.set(next, { comment: n, apply: (json) => withWidths(json, widths[1].split(",").map(Number)) });
+    const numbers = (list?: string) => list?.split(",").map(Number);
+    if (table)
+      before.set(next, { comment: n, apply: (json) => {
+        const widths = numbers(table[2]);
+        const shaded = numbers(table[3]);
+        const sized = widths ? withWidths(json, widths) : json;
+        if (table[1]) sized.attrs = { ...sized.attrs, share: Number(table[1]) };
+        return shaded ? withShading(sized, shaded) : sized;
+      } });
     if (style) before.set(next, { comment: n, apply: (json) => ({ ...json, attrs: { ...json.attrs, ...style } }) });
-    return !widths && !style;
+    return !table && !style;
   });
   nodes.forEach((n, i) => {
     // Ab Zeilenanfang, damit Einrückungen erhalten bleiben.

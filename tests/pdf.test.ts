@@ -1,7 +1,7 @@
 import { getSchema } from "@tiptap/core";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PDF, breakable, toPdfDefinition } from "../src/export/pdfdoc";
+import { DEFAULT_PDF, breakable, pageGeometry, toPdfDefinition } from "../src/export/pdfdoc";
 import { loadMarkdown } from "../src/markdown/convert";
 import { baseExtensions } from "../src/markdown/schema";
 
@@ -36,6 +36,17 @@ describe("PDF", () => {
     expect(pdf).toContain("/Image");
     expect(pdf.match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(8);
   }, 30000);
+
+  it("setzt schmale Tabellen nebeneinander und färbt Zeilen ein", () => {
+    const t = "| a | b |\n| - | - |\n| 1 | 2 |";
+    const md = `<!-- breite: 50% -->\n${t}\n\n<!-- breite: 50%; zeilen: 2 -->\n${t}\n\n<!-- breite: 66% -->\n${t}\n\n${t}\n`;
+    const { content } = toPdfDefinition(loadMarkdown(md, schema).doc, "T", new Map(), DEFAULT_PDF);
+    expect(content.map((c: any) => c.columns?.length ?? "ganz")).toEqual([2, 1, "ganz"]);
+    const [first, second] = content[0].columns;
+    expect(first.width + second.width).toBeLessThan(pageGeometry(DEFAULT_PDF).width);
+    expect(second.stack[0].layout.fillColor(1)).toBe("#f0f1f4");
+    expect(first.stack[0].layout.fillColor(1)).toBeNull();
+  });
 
   it("setzt Umbruchstellen in überlange Wörter", () => {
     expect(breakable("a".repeat(60))).toContain("\u200B");

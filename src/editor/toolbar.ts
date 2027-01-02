@@ -1,5 +1,7 @@
 // Formatierungsleiste; die Tabellenzeile erscheint nur innerhalb einer Tabelle.
 import { t } from "../i18n";
+import { paragraphBesideTable } from "./editor";
+import { SHARES, setShare, shadeRows, shareOf } from "./tablemenu";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import { TableMap, moveTableColumn, moveTableRow, selectedRect } from "@tiptap/pm/tables";
@@ -159,12 +161,16 @@ export function toolbar(editor: Editor, pickFiles: () => void, editImage: (actio
     editor.commands.focus();
   };
 
+  const share = h("select", { "aria-label": t("Breite der Tabelle"), title: t("Breite der Tabelle; schmale Tabellen hintereinander stehen nebeneinander"), onchange: () => setShare(editor, Number(share.value)) },
+    ...SHARES.map((n) => h("option", { value: String(n) }, `${n} %`)));
+
   const table = h("div", { class: "tools table-tools", hidden: true, role: "toolbar", "aria-label": t("Tabelle") },
     h("span", {}, t("Zeile")),
     button("+", t("Zeile darunter einfügen"), () => chain().addRowAfter().run()),
     button("−", t("Zeile löschen"), () => chain().deleteRow().run()),
     button("↑", t("Zeile nach oben"), () => move("row", -1)),
     button("↓", t("Zeile nach unten"), () => move("row", 1)),
+    button(t("Einfärben"), t("Zeile wie eine Kopfzeile einfärben, oder Einfärbung entfernen"), () => shadeRows(editor)),
     h("span", {}, t("Spalte")),
     button("+", t("Spalte rechts einfügen"), () => chain().addColumnAfter().run()),
     button("−", t("Spalte löschen"), () => chain().deleteColumn().run()),
@@ -175,7 +181,13 @@ export function toolbar(editor: Editor, pickFiles: () => void, editImage: (actio
     button(alignIcon("center"), t("Spalte zentriert"), () => alignColumn("center")),
     button(alignIcon("right"), t("Spalte rechtsbündig"), () => alignColumn("right")),
     h("span", { class: "sep" }),
-    button(t("Tabelle löschen"), t("Tabelle löschen"), () => chain().deleteTable().run()));
+    button(t("Tabelle löschen"), t("Tabelle löschen"), () => chain().deleteTable().run()),
+    h("span", { class: "sep" }),
+    h("span", {}, t("Breite")),
+    share,
+    h("span", { class: "sep" }),
+    button(t("Absatz davor"), t("Leeren Absatz vor der Tabelle einfügen"), () => paragraphBesideTable(editor, true)),
+    button(t("Absatz danach"), t("Leeren Absatz nach der Tabelle einfügen"), () => paragraphBesideTable(editor, false)));
 
   const picture = () => {
     const { selection } = editor.state;
@@ -293,6 +305,7 @@ export function toolbar(editor: Editor, pickFiles: () => void, editImage: (actio
       const level = editor.getAttributes("heading").level;
       style.textContent = (editor.isActive("heading") ? t("Überschrift {0}", level) : t("Text")) + " ▾";
       table.hidden = !editor.isActive("table");
+      if (!table.hidden) share.value = String(shareOf(editor));
       imageTools.hidden = !picture();
     },
   };

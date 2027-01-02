@@ -129,6 +129,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .scroll { flex: 1; min-height: 0; overflow: auto; }
 .page { min-height: 100%; cursor: text; padding: 0 32px; }
 .content > footer { display: flex; padding: 3px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.content > footer .weight:not(:empty) { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line); }
 .grow { flex: 1; }
 .backlinks { padding: 4px 16px; border-top: 1px solid var(--line); font-size: 12px; max-height: 60px; overflow: auto; }
 .backlinks button { color: var(--accent); }
@@ -178,12 +179,17 @@ pre[data-raw] { border: 1px dashed var(--line); color: var(--muted); font-size: 
 .ProseMirror ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
 .ProseMirror li[data-checked="true"] > div > p { color: var(--muted); text-decoration: line-through; }
 .tableWrapper { overflow-x: auto; }
-.ProseMirror table { border-collapse: collapse; width: 100%; table-layout: auto; }
-.ProseMirror td, .ProseMirror th { border: 1px solid var(--line); padding: 4px 9px; vertical-align: top; position: relative; overflow-wrap: break-word; }
+/* Keine zusammengelegten Rahmen: WebKit verliert sie in breiten, seitlich geschobenen Tabellen. */
+.ProseMirror table { border-collapse: separate; border-spacing: 0; border: solid var(--line); border-width: 1px 0 0 1px; width: 100%; table-layout: auto; }
+.ProseMirror td, .ProseMirror th { border: solid var(--line); border-width: 0 1px 1px 0; padding: 4px 9px; vertical-align: top; position: relative; overflow-wrap: break-word; }
 /* Spalten richten sich nach ganzen Wörtern; nur Adressen dürfen überall umbrechen. Zu breite Tabellen lassen sich schieben. */
 .ProseMirror td a, .ProseMirror th a { overflow-wrap: anywhere; }
 .ProseMirror td code, .ProseMirror th code { white-space: nowrap; }
 .ProseMirror th { background: var(--code); text-align: left; }
+.ProseMirror > .tableWrapper.narrow { float: left; clear: none; width: calc(var(--share) - 12px); margin-right: 12px; }
+.ProseMirror > .narrow + :not(.narrow) { clear: both; }
+.ProseMirror .narrow td code, .ProseMirror .narrow th code { white-space: pre-wrap; }
+.ProseMirror tr[data-shade] > * { background: var(--code); font-weight: 600; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .ProseMirror td p, .ProseMirror th p { margin: 0; }
 .column-resize-handle { position: absolute; top: 0; bottom: -1px; right: -2px; width: 4px; background: var(--accent); pointer-events: none; }
 .resize-cursor { cursor: col-resize; }

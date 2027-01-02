@@ -166,7 +166,7 @@ export function toPdfDefinition(doc: PMNode, title: string, pictures: Map<string
     return fixed > room ? widths.map((w) => (w === "*" ? w : (w * room) / fixed)) : widths;
   };
 
-  const table = (node: PMNode, width: number) => {
+  const table = (node: PMNode, width: number): any => {
     const columns = node.child(0).childCount;
     const cellWidth = width / columns - 9;
     const body: any[] = [];
@@ -177,11 +177,13 @@ export function toPdfDefinition(doc: PMNode, title: string, pictures: Map<string
         cell.forEach((p) => stack.push(...inline(p, cellWidth, { margin: [0, 0, 0, 0], alignment: cell.attrs.align ?? "left", bold: r === 0 })));
         cells.push({ stack });
       });
+      // Eingefärbte Zeilen sehen wie die Kopfzeile aus.
+      if (row.attrs.shade) cells.forEach((c) => c.stack.forEach((part: any) => (part.bold = true)));
       body.push(cells);
     });
     return {
       table: { headerRows: 1, widths: columnWidths(node, width - columns * 9), body, dontBreakRows: false },
-      layout: { hLineColor: () => "#bbb", vLineColor: () => "#bbb", hLineWidth: () => 0.5, vLineWidth: () => 0.5, fillColor: (i: number) => (i === 0 ? "#f0f1f4" : null) },
+      layout: { hLineColor: () => "#bbb", vLineColor: () => "#bbb", hLineWidth: () => 0.5, vLineWidth: () => 0.5, fillColor: (i: number) => (i === 0 || node.child(i).attrs.shade ? "#f0f1f4" : null) },
       fontSize: columns > 6 ? settings.fontSize * 0.75 : undefined,
       margin: [0, 2, 0, 8],
     };
@@ -221,11 +223,34 @@ export function toPdfDefinition(doc: PMNode, title: string, pictures: Map<string
     return { block: { columns: image.attrs.align === "left" ? [column, text] : [text, column], columnGap: 12, margin: [0, 0, 0, 4] }, next: Math.max(i, start + 1) };
   };
 
+  /**
+   * Schmale Tabellen hintereinander stehen wie im Editor nebeneinander, solange ihre Anteile
+   * zusammen in eine Zeile passen.
+   */
+  const narrowTables = (parent: PMNode, start: number, width: number) => {
+    const columns: any[] = [];
+    let used = 0;
+    let i = start;
+    for (; i < parent.childCount; i++) {
+      const node = parent.child(i);
+      const share: number | undefined = node.type.name === "table" ? node.attrs.share : undefined;
+      if (!share || used + share > 100) break;
+      used += share;
+      const own = (width * share) / 100 - 12;
+      columns.push({ width: own, stack: [table(node, own)] });
+    }
+    return { block: { columns, columnGap: 12 }, next: i };
+  };
+
   const blocks = (parent: PMNode, width: number): any[] => {
     const out: any[] = [];
     for (let i = 0; i < parent.childCount; ) {
       const image = floated(parent.child(i));
-      if (image && pictures.has(image.attrs.src)) {
+      if (parent.child(i).type.name === "table" && parent.child(i).attrs.share) {
+        const { block: row, next } = narrowTables(parent, i, width);
+        out.push(row);
+        i = next;
+      } else if (image && pictures.has(image.attrs.src)) {
         const { block: columns, next } = beside(parent, i, image, width);
         out.push(columns);
         i = next;

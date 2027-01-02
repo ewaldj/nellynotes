@@ -11,7 +11,10 @@ export interface Listing { notes: Entry[]; folders: string[] }
 export interface Hit { path: string; snippet: string; score: number }
 export interface NoteData { content: string; hash: string }
 export type SaveResult = { status: "saved"; hash: string } | { status: "conflict"; content: string | null; hash: string | null };
-export interface TrashItem { id: string; original: string; deleted: number }
+/** "original" ist leer bei aufgeräumten Anhängen; "files" sind mitgelöschte Anhänge. */
+export interface TrashItem { id: string; original: string; deleted: number; files?: string[] }
+export interface NoteSize { note: number; attachments: number; files: number }
+export interface Unused { files: string[]; bytes: number }
 export interface Version { id: string; time: number; size: number }
 /** Eine Seite aus einer OneNote-Datei, im Kern gelesen. */
 export interface OneNotePage { title: string; section: string; created: string; html: string; files: { id: string; name: string; data: string }[]; ink: boolean }
@@ -75,6 +78,9 @@ export interface Api {
   duplicate(path: string): Promise<string>;
   trash(path: string): Promise<void>;
   trashList(): Promise<TrashItem[]>;
+  unusedAttachments(): Promise<Unused>;
+  noteSize(path: string): Promise<NoteSize>;
+  trashUnused(files: string[]): Promise<number>;
   restore(id: string): Promise<string>;
   deleteForever(id: string): Promise<void>;
   history(path: string): Promise<Version[]>;
@@ -154,6 +160,9 @@ const tauri: Api = {
   duplicate: (path) => invoke("duplicate", { path }),
   trash: (path) => invoke("trash", { path }),
   trashList: () => invoke("trash_list"),
+  unusedAttachments: () => invoke("unused_attachments"),
+  noteSize: (path) => invoke("note_size", { path }),
+  trashUnused: (files) => invoke("trash_unused", { files }),
   restore: (id) => invoke("restore", { id }),
   deleteForever: (id) => invoke("delete_forever", { id }),
   history: (path) => invoke("history", { path }),

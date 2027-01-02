@@ -116,9 +116,24 @@ export const mock: Api = {
     folders.delete(p);
   },
   trashList: async () => [...trash].reverse(),
+  unusedAttachments: async () => {
+    const texts = [...files.values()].map((s) => decodeURI(s));
+    const unused = [...blobs.keys()].filter((p) => !texts.some((s) => s.includes(p.slice(p.lastIndexOf("attachments/")))));
+    return { files: unused, bytes: unused.reduce((sum, p) => sum + blobs.get(p)!.length, 0) };
+  },
+  noteSize: async (path) => {
+    const text = decodeURI(files.get(path) ?? "");
+    const used = [...blobs.keys()].filter((p) => text.includes(p.slice(p.lastIndexOf("attachments/"))));
+    return { note: new TextEncoder().encode(files.get(path) ?? "").length, attachments: used.reduce((sum, p) => sum + blobs.get(p)!.length, 0), files: used.length };
+  },
+  trashUnused: async (list) => {
+    for (const p of list) blobs.delete(p);
+    if (list.length) trash.push({ id: String(++clock), original: "", deleted: Date.now(), files: list, content: "" });
+    return list.length;
+  },
   restore: async (id) => {
     const [item] = trash.splice(trash.findIndex((t) => t.id === id), 1);
-    put(item.original, item.content);
+    if (item.original) put(item.original, item.content);
     return item.original;
   },
   deleteForever: async (id) => void trash.splice(trash.findIndex((t) => t.id === id), 1),

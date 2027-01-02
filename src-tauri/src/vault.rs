@@ -74,8 +74,12 @@ pub enum SaveResult {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TrashItem {
     pub id: String,
+    /// Leer bei einem Eintrag vom Aufräumen, der nur Anhänge enthält.
     pub original: String,
     pub deleted: u128,
+    /// Mitgenommene Anhänge, mit ihrem Platz im Notizordner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -513,6 +517,20 @@ impl Vault {
         if rel.is_empty() || !src.exists() {
             return Err("Nicht gefunden".into());
         }
+        // Vor dem Verschieben bestimmen; lässt sich das nicht sicher sagen, bleiben die Anhänge liegen.
+        let files = if src.is_file() && crate::search::is_markdown(rel) {
+            crate::attachments::belonging_to(self, rel).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let (dir, entry) = self.trash_new(rel, files)?;
+        let item = dir.join("item");
+        fs::rename(&src, if sealed { with_suffix(&item) } else { item }).map_err(err)?;
+        self.stash(&dir, &entry.files);
+        Ok(())
+    }
+
+    fn trash_new(&self, original: &str, files: Vec<String>) -> Result<(PathBuf, TrashItem)> {
         let deleted = now_ms();
         let mut id = deleted.to_string();
         let mut n = 1;
@@ -522,10 +540,45 @@ impl Vault {
         }
         let dir = self.trash_dir().join(&id);
         fs::create_dir_all(&dir).map_err(err)?;
-        let item = TrashItem { id, original: rel.to_string(), deleted };
-        Self::write_atomic(&dir.join("meta.json"), &serde_json::to_vec(&item).map_err(err)?)?;
-        let item = dir.join("item");
-        fs::rename(&src, if sealed { with_suffix(&item) } else { item }).map_err(err)
+        let entry = TrashItem { id, original: original.to_string(), deleted, files };
+        Self::write_atomic(&dir.join("meta.json"), &serde_json::to_vec(&entry).map_err(err)?)?;
+        Ok((dir, entry))
+    }
+
+    /// Verschiebt Anhänge in den Eintrag. Was nicht geht, bleibt einfach an seinem Platz.
+    fn stash(&self, dir: &Path, files: &[String]) {
+        for (i, rel) in files.iter().enumerate() {
+            let (Ok(src), Ok(logical)) = (self.file(rel), self.abs(rel)) else { continue };
+            let Some(name) = logical.file_name() else { continue };
+            let slot = dir.join("attachments").join(i.to_string());
+            if !src.is_file() || fs::create_dir_all(&slot).is_err() {
+                continue;
+            }
+            let target = slot.join(name);
+            let target = if src != logical { with_suffix(&target) } else { target };
+            if fs::rename(&src, target).is_ok() {
+                // Leer gewordene Ordner "attachments/<Notiz>" aufräumen.
+                let mut parent = src.parent();
+                for _ in 0..2 {
+                    let Some(p) = parent else { break };
+                    let _ = fs::remove_file(p.join(".DS_Store"));
+                    if fs::remove_dir(p).is_err() {
+                        break;
+                    }
+                    parent = p.parent();
+                }
+            }
+        }
+    }
+
+    /// Legt nicht mehr verwendete Anhänge gemeinsam in einen Papierkorb-Eintrag.
+    pub fn trash_files(&self, files: Vec<String>) -> Result<()> {
+        if files.is_empty() {
+            return Ok(());
+        }
+        let (dir, entry) = self.trash_new("", files)?;
+        self.stash(&dir, &entry.files);
+        Ok(())
     }
 
     pub fn trash_list(&self) -> Vec<TrashItem> {
@@ -533,9 +586,11 @@ impl Vault {
             .into_iter()
             .flatten()
             .flatten()
-            .filter(|e| e.path().join("item").exists() || with_suffix(&e.path().join("item")).exists())
-            .filter_map(|e| fs::read(e.path().join("meta.json")).ok())
-            .filter_map(|b| serde_json::from_slice(&b).ok())
+            .filter_map(|e| {
+                let item: TrashItem = serde_json::from_slice(&fs::read(e.path().join("meta.json")).ok()?).ok()?;
+                let there = e.path().join("item").exists() || with_suffix(&e.path().join("item")).exists();
+                (there || e.path().join("attachments").is_dir()).then_some(item)
+            })
             .collect();
         out.sort_by(|a, b| b.deleted.cmp(&a.deleted));
         out
@@ -550,16 +605,37 @@ impl Vault {
         Ok((dir, item))
     }
 
+    /// Liefert den Pfad der wiederhergestellten Notiz; leer, wenn es nur Anhänge waren.
     pub fn restore(&self, id: &str) -> Result<String> {
         let (dir, item) = self.trash_entry(id)?;
+        // Erst die Anhänge: scheitert etwas, bleibt der Eintrag im Papierkorb.
+        for (i, rel) in item.files.iter().enumerate() {
+            let target = self.abs(rel)?;
+            let parent = target.parent().ok_or("Ungültiger Pfad")?;
+            let name = target.file_name().ok_or("Ungültiger Pfad")?.to_string_lossy();
+            let stored = dir.join("attachments").join(i.to_string()).join(name.as_ref());
+            let sealed = !stored.is_file();
+            let stored = if sealed { with_suffix(&stored) } else { stored };
+            if !stored.is_file() {
+                continue;
+            }
+            fs::create_dir_all(parent).map_err(err)?;
+            let free = Self::unique(parent, &name);
+            fs::rename(stored, if sealed { with_suffix(&free) } else { free }).map_err(err)?;
+        }
+        let source = dir.join("item");
+        let sealed = !source.exists();
+        let source = if sealed { with_suffix(&source) } else { source };
+        if item.original.is_empty() || !source.exists() {
+            let _ = fs::remove_dir_all(dir);
+            return Ok(String::new());
+        }
         let target = self.abs(&item.original)?;
         let parent = target.parent().ok_or("Ungültiger Pfad")?;
         fs::create_dir_all(parent).map_err(err)?;
         let name = target.file_name().ok_or("Ungültiger Pfad")?.to_string_lossy();
         let free = Self::unique(parent, &name);
-        let source = dir.join("item");
-        let (source, destination) = if source.exists() { (source, free.clone()) } else { (with_suffix(&source), with_suffix(&free)) };
-        fs::rename(source, destination).map_err(err)?;
+        fs::rename(source, if sealed { with_suffix(&free) } else { free.clone() }).map_err(err)?;
         let _ = fs::remove_dir_all(dir);
         self.rel(&free).ok_or_else(|| "Ungültiger Pfad".into())
     }
@@ -864,6 +940,7 @@ pub fn encrypts(rel: &str) -> bool {
     let note = crate::search::is_markdown(rel) || parts[..parts.len() - 1].contains(&"attachments");
     match parts.as_slice() {
         [META, "state.json"] | [META, "history", ..] | [META, "trash", _, "item"] => true,
+        [META, "trash", _, "attachments", ..] => true,
         [META, "trash", _, "item", ..] => note,
         [META, ..] => false,
         _ => note,
@@ -1111,6 +1188,31 @@ mod tests {
                 fs::read(&p).unwrap().windows(needle.len()).any(|w| w == needle.as_bytes())
             }
         })
+    }
+
+    #[test]
+    fn trashed_attachments_stay_sealed_and_come_back() {
+        let (_d, mut v) = vault();
+        let note = v.create("Arbeit", "Plan", "![](attachments/Plan/Bild.png)\n").unwrap();
+        v.attach(&note, "Bild.png", b"GEHEIM bild").unwrap();
+        v.trash(&note).unwrap();
+
+        // Erst nach dem Löschen verschlüsselt: auch der Eintrag im Papierkorb muss dabei sein.
+        v.keys = Some(crate::crypto::create(&v.root, "richtiges Passwort").unwrap());
+        v.encrypt_all().unwrap();
+        assert!(!contains(&v.root, "GEHEIM"));
+        let id = v.trash_list()[0].id.clone();
+        assert_eq!(v.restore(&id).unwrap(), note);
+        assert_eq!(v.read_file("Arbeit/attachments/Plan/Bild.png").unwrap(), b"GEHEIM bild");
+
+        v.trash(&note).unwrap();
+        assert!(!v.root.join("Arbeit/attachments/Plan/Bild.png.age").exists());
+        assert!(!contains(&v.root, "GEHEIM"));
+        v.decrypt_all().unwrap();
+        v.keys = None;
+        let id = v.trash_list()[0].id.clone();
+        v.restore(&id).unwrap();
+        assert_eq!(fs::read(v.root.join("Arbeit/attachments/Plan/Bild.png")).unwrap(), b"GEHEIM bild");
     }
 
     #[test]

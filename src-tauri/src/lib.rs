@@ -232,6 +232,47 @@ fn trash(state: State<AppState>, path: String) -> Result<()> {
     state.with(|v, _| v.trash(&path))
 }
 
+#[derive(serde::Serialize)]
+struct NoteSize {
+    note: u64,
+    attachments: u64,
+    files: usize,
+}
+
+#[tauri::command(async)]
+fn note_size(state: State<AppState>, path: String) -> Result<NoteSize> {
+    let vault = current(&state)?;
+    let note = fs::metadata(vault.file(&path)?).map_err(err)?.len();
+    let (files, attachments) = attachments::size_of(&vault, &path)?;
+    Ok(NoteSize { note, attachments, files })
+}
+
+#[derive(serde::Serialize)]
+struct Unused {
+    files: Vec<String>,
+    bytes: u64,
+}
+
+#[tauri::command(async)]
+fn unused_attachments(state: State<AppState>) -> Result<Unused> {
+    let vault = current(&state)?;
+    let files = attachments::unused(&vault)?;
+    let bytes = files.iter().filter_map(|f| vault.file(f).ok()).filter_map(|p| fs::metadata(p).ok()).map(|m| m.len()).sum();
+    Ok(Unused { files, bytes })
+}
+
+#[tauri::command]
+fn trash_unused(state: State<AppState>, files: Vec<String>) -> Result<usize> {
+    state.with(|v, _| {
+        // Neu prüfen: seit der Anzeige kann eine Datei wieder verwendet worden sein.
+        let mut still = attachments::unused(v)?;
+        still.retain(|f| files.contains(f));
+        let count = still.len();
+        v.trash_files(still)?;
+        Ok(count)
+    })
+}
+
 #[tauri::command]
 fn trash_list(state: State<AppState>) -> Result<Vec<vault::TrashItem>> {
     state.with(|v, _| Ok(v.trash_list()))
@@ -768,6 +809,9 @@ pub fn run() {
             duplicate,
             trash,
             trash_list,
+            unused_attachments,
+            trash_unused,
+            note_size,
             restore,
             delete_forever,
             history,
