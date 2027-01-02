@@ -10,7 +10,7 @@ A simple, offline notes app for how-tos and knowledge. Every note is a plain Mar
 | macOS, Intel | [NellyNotes_0.57_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_macOS_Intel.dmg) |
 | Windows 10/11, 64-bit | [NellyNotes_0.57_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_Windows_x64-setup.exe) |
 | Linux x86-64 | [NellyNotes_0.57_Linux_x64.AppImage](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_Linux_x64.AppImage) |
-| Firefox web clipper ([how to install](clipper/README.md)) | [NellyNotes_0.57_WebClipper_Firefox.zip](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_WebClipper_Firefox.zip) |
+| Firefox web clipper ([how to install](clipper/README.md)) | [NellyNotes_0.57_WebClipper_Firefox.xpi](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_WebClipper_Firefox.xpi) |
 
 **[Keyboard shortcuts](docs/shortcuts.md)**
 
