@@ -2,15 +2,15 @@
 
 A simple, offline notes app for how-tos and knowledge. Every note is a plain Markdown file in a folder of your choice. No account, no cloud, no database.
 
-## Download (version 0.57)
+## Download (version 0.58)
 
 | System | File |
 |---|---|
-| macOS, Apple Silicon | [NellyNotes_0.57_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_macOS_AppleSilicon.dmg) |
-| macOS, Intel | [NellyNotes_0.57_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_macOS_Intel.dmg) |
-| Windows 10/11, 64-bit | [NellyNotes_0.57_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_Windows_x64-setup.exe) |
-| Linux x86-64 | [NellyNotes_0.57_Linux_x64.AppImage](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_Linux_x64.AppImage) |
-| Firefox web clipper ([how to install](clipper/README.md)) | [NellyNotes_0.57_WebClipper_Firefox.xpi](https://github.com/ewaldj/nellynotes/releases/download/v0.57/NellyNotes_0.57_WebClipper_Firefox.xpi) |
+| macOS, Apple Silicon | [NellyNotes_0.58_macOS_AppleSilicon.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.58/NellyNotes_0.58_macOS_AppleSilicon.dmg) |
+| macOS, Intel | [NellyNotes_0.58_macOS_Intel.dmg](https://github.com/ewaldj/nellynotes/releases/download/v0.58/NellyNotes_0.58_macOS_Intel.dmg) |
+| Windows 10/11, 64-bit | [NellyNotes_0.58_Windows_x64-setup.exe](https://github.com/ewaldj/nellynotes/releases/download/v0.58/NellyNotes_0.58_Windows_x64-setup.exe) |
+| Linux x86-64 | [NellyNotes_0.58_Linux_x64.AppImage](https://github.com/ewaldj/nellynotes/releases/download/v0.58/NellyNotes_0.58_Linux_x64.AppImage) |
+| Firefox web clipper ([how to install](clipper/README.md)) | [NellyNotes_0.58_WebClipper_Firefox.xpi](https://github.com/ewaldj/nellynotes/releases/download/v0.58/NellyNotes_0.58_WebClipper_Firefox.xpi) |
 
 **[Keyboard shortcuts](docs/shortcuts.md)**
 
@@ -18,7 +18,7 @@ The apps are not notarised or code-signed by a registered developer.
 
 - **macOS:** drag NellyNotes to Applications and open it once. Then allow it under *System Settings → Privacy & Security → Open Anyway*. If macOS still refuses, run `xattr -cr /Applications/NellyNotes.app`.
 - **Windows:** in the SmartScreen dialog choose *More info → Run anyway*.
-- **Linux:** built on Ubuntu 22.04; it needs that or a newer distribution and FUSE 2 (`libfuse2`, on newer systems `libfuse2t64`). Run `chmod +x NellyNotes_0.57_Linux_x64.AppImage`, then start it. To extract RAR or 7z attachments, install `libarchive-tools`.
+- **Linux:** built on Ubuntu 22.04; it needs that or a newer distribution and FUSE 2 (`libfuse2`, on newer systems `libfuse2t64`). Run `chmod +x NellyNotes_0.58_Linux_x64.AppImage`, then start it. To extract RAR or 7z attachments, install `libarchive-tools`.
 
 ## Screenshots
 

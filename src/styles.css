@@ -80,7 +80,7 @@ nav.moving .folder-head .label::after { content: attr(data-name); font-size: 12p
 .list-foot { flex: none; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
 .list-foot button { width: 100%; padding: 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent); text-align: center; }
 .list-foot button:hover { background: var(--soft); border-color: var(--accent); }
-.note { display: block; width: 100%; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); border-radius: 6px; content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.note { display: block; width: 100%; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); border-radius: 6px; }
 .note strong, .note span, .note small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note span, .note small { color: var(--muted); font-size: calc(12px * var(--ui)); }
 .note.marked { box-shadow: inset 4px 0 0 var(--mark); background: color-mix(in srgb, var(--mark) 10%, transparent); }
@@ -267,7 +267,7 @@ dialog.palette { width: 560px; padding: 10px; margin-top: 12vh; }
 .setting.check { justify-content: flex-start; gap: 8px; padding: 2px 0; }
 .setting input[type="checkbox"] { width: auto; }
 .compact .note:not(.task) span, .compact .note small { display: none; }
-.compact .note { padding-top: 5px; padding-bottom: 5px; contain-intrinsic-size: auto 32px; }
+.compact .note { padding-top: 5px; padding-bottom: 5px; }
 .compact .note .note-marks { margin: -5px 0 -3px; }
 .page > * { max-width: var(--text-width, none); margin-inline: auto; }
 .page[data-font="serif"] .editor { font-family: ui-serif, Georgia, "Times New Roman", serif; }

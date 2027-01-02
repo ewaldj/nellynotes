@@ -13,6 +13,81 @@
     return shown.startsWith("data:") && real ? new URL(real, document.baseURI).href : shown;
   }
 
+  /** Größere Vektorgrafiken (Logos, Zeichnungen) als Bild mitnehmen; kleine sind nur Symbole. */
+  const PAINT = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset", "opacity", "display", "visibility"];
+  function drawing(svg) {
+    const box = svg.getBoundingClientRect();
+    const style = getComputedStyle(svg);
+    if (box.width < 40 || box.height < 40 || style.display === "none" || style.visibility === "hidden") return null;
+    const twin = svg.cloneNode(true);
+    // Farben aus dem Stylesheet der Seite gelten außerhalb nicht mehr.
+    const from = svg.querySelectorAll("*");
+    twin.querySelectorAll("*").forEach((el, i) => {
+      const s = getComputedStyle(from[i]);
+      for (const name of PAINT) if (s.getPropertyValue(name)) el.style.setProperty(name, s.getPropertyValue(name));
+    });
+    twin.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    twin.setAttribute("width", Math.round(box.width));
+    twin.setAttribute("height", Math.round(box.height));
+    const out = document.createElement("img");
+    out.setAttribute("src", "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(twin)));
+    out.setAttribute("width", Math.round(box.width));
+    out.setAttribute("alt", svg.getAttribute("aria-label") || "");
+    return out;
+  }
+
+  /** Nur kräftige Farben: Grau, Weiß und Schwarz hängen am hellen oder dunklen Thema der Seite. */
+  function accent(color) {
+    const [r, g, b, a = 1] = (color.match(/[\d.]+/g) || []).map(Number);
+    return a > 0.5 && Math.max(r, g, b) - Math.min(r, g, b) > 60;
+  }
+
+  /** Fett, kursiv, Farbe und Ausrichtung, soweit NellyNotes sie darstellen kann. */
+  function format(node, style, out) {
+    const parent = node.parentElement && getComputedStyle(node.parentElement);
+    if (!parent) return;
+    // "data-align" und "data-stil" sind die Kennzeichen, an denen NellyNotes Gestaltung übernimmt.
+    if (/^(P|H[1-6])$/.test(node.tagName) && (style.textAlign === "center" || style.textAlign === "right")) out.setAttribute("data-align", style.textAlign);
+    if (node.closest("a, pre, code, h1, h2, h3, h4, h5, h6") || !node.textContent.trim()) return;
+    const wrap = (el) => {
+      el.append(...out.childNodes);
+      out.append(el);
+    };
+    if (Number(style.fontWeight) >= 600 && Number(parent.fontWeight) < 600 && !["B", "STRONG", "TH"].includes(node.tagName)) wrap(document.createElement("strong"));
+    if (style.fontStyle === "italic" && parent.fontStyle !== "italic" && !["I", "EM"].includes(node.tagName)) wrap(document.createElement("em"));
+    if (style.color !== parent.color && accent(style.color)) {
+      const span = document.createElement("span");
+      span.setAttribute("data-stil", "");
+      span.style.color = style.color;
+      wrap(span);
+    }
+  }
+
+  /** Eine ganze Karte als Link: nur Überschrift und farbige Zeilen verlinken, statt jeden Absatz. */
+  function isCard(node) {
+    return node.tagName === "A" && [...node.children].some((c) => /^(block|flex|grid|list-item|table)/.test(getComputedStyle(c).display));
+  }
+  function card(node, out) {
+    const box = document.createElement("div");
+    box.append(...out.childNodes);
+    const leaves = [...box.querySelectorAll("*")].filter((el) => !el.children.length && el.textContent.trim());
+    let targets = [...box.querySelectorAll("h1, h2, h3, h4, h5, h6")];
+    targets.push(...leaves.filter((el) => el.dataset.accent && !targets.some((t) => t.contains(el))));
+    if (!targets.length) targets = box.querySelector("img") ? [box.querySelector("img")] : leaves.slice(0, 1);
+    for (const target of targets) {
+      const a = document.createElement("a");
+      a.setAttribute("href", node.href);
+      if (target.tagName === "IMG") {
+        target.replaceWith(a);
+        a.append(target);
+      } else {
+        a.append(...target.childNodes);
+        target.append(a);
+      }
+    }
+    return box;
+  }
+
   /** Kopie des Knotens ohne Unsichtbares; mit "range" nur der markierte Teil, mit "page" ohne Beiwerk. */
   function copy(node, range, page) {
     if (range && !range.intersectsNode(node)) return null;
@@ -21,6 +96,7 @@
       if (range) text = text.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : text.length);
       return document.createTextNode(text);
     }
+    if (node.nodeType === Node.ELEMENT_NODE && node.tagName.toUpperCase() === "SVG") return drawing(node);
     if (node.nodeType !== Node.ELEMENT_NODE || SKIP.has(node.tagName.toUpperCase()) || node.id === "nelly-clip-hint") return null;
     const style = getComputedStyle(node);
     if (style.display === "none" || style.visibility === "hidden") return null;
@@ -34,6 +110,12 @@
       const c = copy(child, range, page);
       if (c) out.append(c);
     }
+    format(node, style, out);
+    // Merkt sich Zeilen, die farbig von ihrer Umgebung abstehen (in Karten meist der eigentliche Link).
+    if (!out.children.length && accent(style.color) && node.parentElement && style.color !== getComputedStyle(node.parentElement).color) out.dataset.accent = "1";
+    if (isCard(node)) return card(node, out);
+    // Leere Links (Klickflächen) wären in der Notiz nur "[](adresse)".
+    if (node.tagName === "A" && !out.textContent.trim() && !out.querySelector("img")) return null;
     // Als Block dargestellter Text stünde sonst ohne Umbruch am Text davor.
     if (INLINE.has(node.tagName) && style.display === "block" && node.previousSibling) out.prepend(document.createElement("br"));
     return out;

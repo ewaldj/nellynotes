@@ -70,6 +70,28 @@ describe("Web-Clipper", () => {
     document.body.style.position = "";
   });
 
+  it("behält Formatierung und Zeichnungen und macht aus Karten keine Linkwüste", async () => {
+    document.body.innerHTML = `<main><p>Text <span style="font-weight:700">wichtig</span> <span style="color: rgb(220, 30, 30)">rot</span></p>
+      <p style="text-align:center">Mitte</p>
+      <a href="https://example.org/karte">
+        <h3 style="display:block">Werkzeug</h3>
+        <p style="display:block">Lange Beschreibung.</p>
+      </a>
+      <a href="https://example.org/leer"> </a>
+      <svg aria-label="Nelly"><circle r="5"/></svg></main>`;
+    const svg = document.querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ width: 160, height: 148 }) as DOMRect;
+    await clip("page");
+    const { text } = await markdown(sent.pop()!);
+    expect(text).toContain("**wichtig**");
+    expect(text).toContain('<span style="color:rgb(220, 30, 30)">rot</span>');
+    expect(text).toContain("<!-- absatz: center -->");
+    expect(text).toContain("### [Werkzeug](https://example.org/karte)");
+    expect(text).not.toContain("[Lange Beschreibung");
+    expect(text).not.toContain("[](");
+    expect(text).toContain('alt="Nelly"');
+  });
+
   it("wartet auf eine noch nicht fertig geschriebene Datei", async () => {
     expect(await readClip(new TextEncoder().encode("<!doctype html>\n<html><body>halb"))).toBeNull();
   });

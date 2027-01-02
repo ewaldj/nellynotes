@@ -18,6 +18,14 @@
 
 On a German keyboard, ⌘# / Ctrl+# also shows or hides the sidebar.
 
+## Note list
+
+| Action | macOS | Windows / Linux |
+|---|---|---|
+| Open the previous / next note | ↑ / ↓ | ↑ / ↓ |
+| Mark several notes | ⌘-click, Shift-click, Shift+↑/↓, ⌘A | Ctrl-click, Shift-click, Shift+↑/↓, Ctrl+A |
+| Move the marked notes to the trash | Del (⌦ or ⌫) | Del |
+
 ## Formatting
 
 | Action | macOS | Windows / Linux |

@@ -2687,7 +2687,7 @@ dependencies = [
 
 [[package]]
 name = "notizen"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "age",
  "base64 0.22.1",

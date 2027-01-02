@@ -1174,9 +1174,7 @@ export async function startApp(rootElement: HTMLElement) {
       { label: t("Als Markdown exportieren"), run: () => exportNotes(notes, "md") },
       { label: t("Als ZIP exportieren"), run: () => exportZip(paths, t("Notizen"), "") },
       { label: "", separator: true },
-      { label: t("{0} Notizen in den Papierkorb", paths.length), danger: true, run: async () => {
-        if (await confirmBox(t("In den Papierkorb?"), t("{0} Notizen werden in den Papierkorb gelegt. Von dort kannst du sie wiederherstellen.", paths.length), t("In den Papierkorb"))) await trashNotes(paths);
-      } },
+      { label: t("{0} Notizen in den Papierkorb", paths.length), danger: true, run: () => trashMarked(paths) },
     ];
   }
 
@@ -1208,6 +1206,12 @@ export async function startApp(rootElement: HTMLElement) {
       await refresh();
     }
     toast(moved.size === 1 ? t("1 Notiz verschoben") : t("{0} Notizen verschoben", moved.size));
+  }
+
+  /** Eine Notiz geht direkt in den Papierkorb, mehrere erst nach Rückfrage. */
+  async function trashMarked(paths: string[]) {
+    if (paths.length === 1) return trashNote(paths[0]);
+    if (await confirmBox(t("In den Papierkorb?"), t("{0} Notizen werden in den Papierkorb gelegt. Von dort kannst du sie wiederherstellen.", paths.length), t("In den Papierkorb"))) await trashNotes(paths);
   }
 
   async function trashNotes(paths: string[]) {
@@ -2222,6 +2226,15 @@ export async function startApp(rootElement: HTMLElement) {
       e.preventDefault();
       for (const n of visible().slice(0, limit)) selected.add(n.path);
       return renderList();
+    }
+    // Entf in der Liste; auf dem Mac auch die Löschtaste (⌫), MacBooks haben nur diese.
+    if (e.key === "Delete" || (isMac && e.key === "Backspace")) {
+      const path = (e.target as Element).closest<HTMLElement>("[role=option][data-path]")?.dataset.path;
+      if (!path) return;
+      e.preventDefault();
+      // Gedrückt gehaltene Tasten löschen nicht Notiz um Notiz.
+      if (!e.repeat) trashMarked(selected.size ? [...selected] : [path]);
+      return;
     }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
